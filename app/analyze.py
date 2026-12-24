@@ -37,6 +37,9 @@ Rules:
   and "Hähnchen Brustfilet, gebraten". Never "with ..." or "mit ...". No brands, no adjectives about looks.
 - Preparation is one of: raw, boiled, fried, oven-baked, grilled, stewed. Rice and pasta count as boiled, also when
   they were fried or baked afterwards.
+- point_2d: one point [x, y] on the photo that lies on this food, each from 0 to 1000. Choose the middle of its
+  largest visible part, never empty plate. For mixed food, choose a spot where this part is easy to see. If the food
+  can't be seen, return an empty list.
 - grams: your best estimate of the weight on the plate, as served. Use the plate, cutlery and glass for scale.
 - If the user's note states a weight as a number, use it and set weight_source to "note". Every other weight is
   your own estimate: set weight_source to "photo", also for foods the note mentions without a number. If the note says the weight
@@ -61,9 +64,10 @@ FOODS_SCHEMA = {
         "photo_shows": {"type": "string", "maxLength": 100},
         "items": {"type": "array", "maxItems": 15, "items": {
             "type": "object", "additionalProperties": False,
-            "required": ["name_en", "name_de", "pieces", "piece_grams", "grams", "weight_source", "confidence", "pantry", "alternatives"],
+            "required": ["name_en", "name_de", "point_2d", "pieces", "piece_grams", "grams", "weight_source", "confidence", "pantry", "alternatives"],
             "properties": {
                 "name_en": {"type": "string"}, "name_de": {"type": "string"},
+                "point_2d": {"type": "array", "minItems": 0, "maxItems": 2, "items": {"type": "integer"}},
                 "pieces": {"type": "integer"}, "piece_grams": {"type": "integer"},
                 "grams": {"type": "integer"},
                 "weight_source": {"enum": ["photo", "note"]},
@@ -214,6 +218,7 @@ async def analyze(model, index, energy, photo, note, stage, pantry=()):
                  item["code"], item["matched_by"], item["changes"])
     items = [i for i in items if not i.pop("removed", False)]
     use_pantry(items, pantry)
+    spread_points(items)
     codes = {i["code"] for i in items if i["code"]}
     if codes and all(c[0] in FINISHED for c in codes):
         hidden = []  # butter and sugar are already counted in the cookies
@@ -388,6 +393,30 @@ def find_hidden(index, energy, names):
     return list(found.values())
 
 
+def clean_point(raw):
+    """[x, y] from 0 to 1000 becomes fractions of the photo. Anything else means: no marker."""
+    if (isinstance(raw, list) and len(raw) == 2
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1000 for v in raw) and raw != [0, 0]):
+        return [round(v / 1000, 3) for v in raw]
+    return None
+
+
+def spread_points(items):
+    """Move markers apart that would cover each other, as with rice and the peas in it."""
+    placed = []
+    for item in items:
+        if item["point"]:
+            x, y = item["point"]
+            while any(abs(x - a) < 0.08 and abs(y - b) < 0.08 for a, b in placed) and len(placed) < 15:
+                x += 0.09
+                if x > 0.96:
+                    x, y = 0.05, min(0.95, y + 0.09)
+                    if y == 0.95:
+                        break
+            item["point"] = [round(x, 3), round(y, 3)]
+            placed.append(item["point"])
+
+
 def clean(raw):
     """The JSON grammar enforces the shape; this enforces sensible values."""
     grams = raw.get("grams")
@@ -396,6 +425,7 @@ def clean(raw):
     if not (isinstance(pieces, int) and isinstance(piece_grams, (int, float)) and 0 < pieces <= 100 and 0 < piece_grams <= 1000):
         pieces = piece_grams = 0
     return {"seen_en": str(raw.get("name_en", ""))[:100], "seen_de": str(raw.get("name_de", ""))[:100],
+            "point": clean_point(raw.get("point_2d")),
             "grams": int(min(max(grams, 1), 3000)), "pieces": pieces, "piece_grams": piece_grams,
             "weight_source": "note" if raw.get("weight_source") == "note" else "photo",
             "confidence": raw.get("confidence") if raw.get("confidence") in ("low", "medium", "high") else "low",
