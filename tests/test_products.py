@@ -151,6 +151,19 @@ def test_reading_barcodes():
     assert main.read_barcode(picture("https://example.org", zxingcpp.BarcodeFormat.QRCode)) is None
 
 
+@pure
+@pytest.mark.parametrize("angle", [0, 90, 185, 270])
+def test_small_barcode_anywhere_in_the_picture(angle):
+    code = Image.fromarray(zxingcpp.create_barcode("4000000000006", zxingcpp.BarcodeFormat.EAN13).to_image(scale=4, add_quiet_zones=True)).convert("L")
+    code = code.rotate(angle, expand=True, fillcolor=255)
+    code.thumbnail((210, 210), Image.Resampling.LANCZOS)  # a tenth of the width
+    frame = Image.new("L", (1920, 1080), 120)
+    frame.paste(code, (1500, 60))
+    out = io.BytesIO()
+    frame.save(out, "JPEG", quality=75)
+    assert main.read_barcode(out.getvalue()) == "4000000000006"
+
+
 @pytest.fixture
 def api(shop):
     with TestClient(main.app) as client:

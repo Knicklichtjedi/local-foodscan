@@ -227,7 +227,7 @@ def calculate(meal: Meal):
     return {"items": items, "totals": totals}
 
 
-RETAIL = zxingcpp.BarcodeFormat.EAN13 | zxingcpp.BarcodeFormat.EAN8 | zxingcpp.BarcodeFormat.UPCA | zxingcpp.BarcodeFormat.UPCE
+RETAIL = [zxingcpp.BarcodeFormat.EAN13, zxingcpp.BarcodeFormat.EAN8, zxingcpp.BarcodeFormat.UPCA, zxingcpp.BarcodeFormat.UPCE]
 
 
 def read_barcode(data):
@@ -238,8 +238,14 @@ def read_barcode(data):
         image = image.convert("L")
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
         raise HTTPException(422, "This picture can't be read") from error
-    image.thumbnail((2000, 2000))
-    return next((r.text for r in zxingcpp.read_barcodes(image, formats=RETAIL) if r.valid and barcode(r.text)), None)
+    image.thumbnail((3000, 3000))
+    # Enlarging helps with small codes. Sharpening doesn't: it turned blurry codes into wrong numbers.
+    for factor in (1, 2) if max(image.size) <= 2000 else (1,):
+        picture = image.resize((image.width * 2, image.height * 2), Image.Resampling.BICUBIC) if factor == 2 else image
+        for result in zxingcpp.read_barcodes(picture, formats=RETAIL):
+            if result.valid and barcode(result.text):
+                return result.text
+    return None
 
 
 @app.post("/barcode")

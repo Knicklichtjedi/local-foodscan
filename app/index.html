@@ -50,11 +50,10 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px 20p
 .chart button{flex:1;height:100%;min-height:0;padding:0;border-radius:0;background:none;align-items:flex-end}.chart i{display:block;width:100%;max-width:34px;border-radius:4px 4px 0 0;background:var(--barfill)}.chart [aria-pressed=true]{background:var(--pan)}
 .axis{display:flex;gap:2px;margin-bottom:10px}.axis span{flex:1;text-align:center;font-size:12px;color:var(--mut);white-space:nowrap}
 .stock{padding:16px;border-radius:20px;background:var(--pan);margin-top:10px}.stock .meter{margin:12px 0 4px}.stock .row{align-items:flex-start}.stock .left{font-size:24px;font-weight:800;line-height:1.1;white-space:nowrap}
-.acts{display:flex;gap:18px}.link{width:auto;min-height:44px;padding:0;background:none;font-size:14px;text-decoration:underline;color:inherit}
+.acts{display:flex;gap:18px}.link{display:inline-flex;align-items:center;width:auto;min-height:44px;padding:0;background:none;font-size:14px;text-decoration:underline;color:inherit}
 .half{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}.half label{margin:0 0 14px}
 dialog{width:min(620px,100%);max-width:none;height:100dvh;max-height:none;margin:auto;padding:20px 20px 40px;border:0;background:var(--bg);color:var(--ink);overflow-y:auto}dialog::backdrop{background:#0009}
-dialog video{display:block;width:100%;height:38vh;object-fit:cover;border-radius:20px;background:#000}
-.aim{position:relative}.aim::after{content:"";position:absolute;inset:30% 12%;border:3px solid #ffc831;border-radius:14px;pointer-events:none}
+dialog video{display:block;margin:auto;max-width:100%;max-height:52vh;min-height:120px;border-radius:20px;background:#000}
 .top{display:flex;align-items:center;gap:12px;margin-bottom:14px}.top h1{flex:1;margin:0;font-size:24px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.chips button{width:auto;min-height:44px;font-size:14px}
 .found h3{margin:14px 0 0;font-size:13px;color:var(--mut)}
@@ -137,7 +136,7 @@ footer{padding:0 20px;font-size:13px;color:var(--mut)}a{color:inherit}
   <div class="top"><h1 id="shopTitle"></h1><button id="shopClose" class="x" aria-label="Close">×</button></div>
   <p id="shopError" class="warn" role="alert" hidden></p>
   <div id="cam">
-    <div class="aim" id="aim"><video id="video" muted playsinline></video></div>
+    <div id="aim"><video id="video" muted playsinline></video></div>
     <p id="camInfo" role="status" style="margin-top:12px"></p>
     <div class="pick" style="margin-bottom:4px"><span>Use a photo of the barcode</span><input id="codeFile" type="file" accept="image/*" aria-label="Use a photo of the barcode"></div>
     <label>Or type the number<input id="codeText" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="4 012345 678901"></label>
@@ -160,6 +159,10 @@ footer{padding:0 20px;font-size:13px;color:var(--mut)}a{color:inherit}
     <label>Pack size (optional)<input id="lPack" type="number" min="0" step="any" inputmode="decimal"></label></div>
     <div id="lValues" class="half"></div>
     <button id="lSave" class="main">Save label</button>
+    <div id="share" class="stock"><b>Help others, too</b>
+      <p class="small" style="margin:6px 0 0">This data exists because volunteers add products to <span style="white-space:nowrap">Open Food Facts</span>. What you enter here stays on your server. To share it, add the product there with a few photos of the pack. Their app makes this especially easy. It then comes back to you with a later monthly update.</p>
+      <div class="acts"><a class="link" target="_blank" rel="noopener noreferrer" href="https://world.openfoodfacts.org/cgi/product.pl?type=search_or_add&amp;action=display">On the website</a><a class="link" target="_blank" rel="noopener noreferrer" href="https://world.openfoodfacts.org/contribute">With their free app</a></div>
+      <p class="small" style="margin:0">Barcode: <span id="shareCode" style="user-select:all"></span></p></div>
   </div>
 </dialog>
 <footer id="credit"></footer>
@@ -422,23 +425,24 @@ async function startCamera() {
   const mine = shopRun; $('aim').hidden = false; $('camInfo').textContent = 'Starting the camera';
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('none');
-    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
     if (mine !== shopRun) return s.getTracks().forEach((x) => x.stop());
     stream = s; $('video').srcObject = s; await $('video').play();
     s.getVideoTracks()[0].applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
   } catch { if (mine === shopRun) { $('aim').hidden = true; $('camInfo').textContent = 'The camera is not available. Allow it in the browser, or use one of these:'; } return; }
-  $('camInfo').textContent = 'Hold the barcode in the frame.';
-  const canvas = document.createElement('canvas'), v = $('video'), began = Date.now();
+  $('camInfo').textContent = 'Hold the phone about 20 cm away. The barcode may be anywhere in the picture, in any direction.';
+  const canvas = document.createElement('canvas'), v = $('video'), began = Date.now(), seen = new Set();
   while (mine === shopRun) {
     if (v.videoWidth) {
-      const k = Math.min(1, 1100 / v.videoWidth); canvas.width = v.videoWidth * k; canvas.height = v.videoHeight * k;
+      const k = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight)); canvas.width = v.videoWidth * k; canvas.height = v.videoHeight * k;
       canvas.getContext('2d').drawImage(v, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.7));
       try {
         const { barcode } = await api('/barcode', { method: 'POST', body: blob });
         if (mine !== shopRun) return;
+        if (barcode && !seen.has(barcode)) { seen.add(barcode); continue; }  // read it twice before trusting it
         if (barcode) { navigator.vibrate?.(60); return lookUp(barcode); }
-        if (Date.now() - began > 12000) $('camInfo').textContent = 'Not found yet. Move closer, avoid reflections, or type the number.';
+        if (Date.now() - began > 12000) $('camInfo').textContent = 'Not found yet. If the lines look blurry, move further away. Avoid reflections, or take a normal photo below: that focuses best.';
       } catch (e) { if (mine !== shopRun) return; $('camInfo').textContent = e.message; await new Promise((x) => setTimeout(x, 1500)); }
     }
     await new Promise((x) => setTimeout(x, 200));
@@ -489,7 +493,7 @@ $('cardAdd').onclick = () => {
 };
 $('cardEdit').onclick = () => enterLabel(product, 'Correct the values', 'Your version is used from now on. Saved meals keep their numbers.');
 function enterLabel(p, title, text) {
-  product = p; shopView('label', title); $('labelInfo').textContent = text;
+  product = p; shopView('label', title); $('labelInfo').textContent = text; $('shareCode').textContent = p.code.replace('ean:', '');
   $('lName').value = p.name; $('lBrand').value = p.brand; $('lUnit').value = p.unit; $('lPack').value = p.pack ?? '';
   $('lValues').replaceChildren(...Object.entries(ENTRY).map(([k, name]) => el('label', { textContent: name + (REQUIRED.includes(k) ? '' : ', optional') }, el('input', { id: 'l_' + k, type: 'number', min: 0, step: 'any', inputMode: 'decimal', value: fieldText(p.values[k]) }))));
 }

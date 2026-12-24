@@ -65,6 +65,19 @@ The data is entered by volunteers and available under the
 [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). Compare the values with the pack. The
 app points out numbers that contradict each other, and your corrections always win.
 
+### Please contribute
+
+This feature exists because volunteers photograph packs and enter labels. If a product is missing or wrong,
+please add or correct it on Open Food Facts. Everyone benefits, and it comes back to you with a later monthly
+update. The **Open Food Facts app** is the easiest way: scan the barcode and take a few photos of the pack.
+
+- App: [Google Play](https://play.google.com/store/apps/details?id=org.openfoodfacts.scanner),
+  [F-Droid](https://f-droid.org/packages/openfoodfacts.github.scrachx.openfood),
+  [App Store](https://apps.apple.com/app/open-food-facts/id588797948)
+- Website: [ways to contribute](https://world.openfoodfacts.org/contribute)
+
+Labels you enter in Local Foodscan stay on your server. The app never uploads anything by itself.
+
 ## Install
 
 ```bash
