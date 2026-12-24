@@ -8,6 +8,9 @@ data/*
 *.db-*
 *.zip
 *.xlsx
+*.csv
+*.gz
+*.part
 
 __pycache__/
 .pytest_cache/

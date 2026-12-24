@@ -50,8 +50,13 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px 20p
 .chart button{flex:1;height:100%;min-height:0;padding:0;border-radius:0;background:none;align-items:flex-end}.chart i{display:block;width:100%;max-width:34px;border-radius:4px 4px 0 0;background:var(--barfill)}.chart [aria-pressed=true]{background:var(--pan)}
 .axis{display:flex;gap:2px;margin-bottom:10px}.axis span{flex:1;text-align:center;font-size:12px;color:var(--mut);white-space:nowrap}
 .stock{padding:16px;border-radius:20px;background:var(--pan);margin-top:10px}.stock .meter{margin:12px 0 4px}.stock .row{align-items:flex-start}.stock .left{font-size:24px;font-weight:800;line-height:1.1;white-space:nowrap}
-.acts{display:flex;gap:18px}.link{width:auto;min-height:44px;padding:0;background:none;font-size:14px;text-decoration:underline;color:inherit}
-.half{display:grid;grid-template-columns:1fr 1fr;gap:10px}.half label{margin:0 0 14px}
+.acts{display:flex;gap:18px}.link{display:inline-flex;align-items:center;width:auto;min-height:44px;padding:0;background:none;font-size:14px;text-decoration:underline;color:inherit}
+.half{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}.half label{margin:0 0 14px}
+dialog{width:min(620px,100%);max-width:none;height:100dvh;max-height:none;margin:auto;padding:20px 20px 40px;border:0;background:var(--bg);color:var(--ink);overflow-y:auto}dialog::backdrop{background:#0009}
+dialog video{display:block;margin:auto;max-width:100%;max-height:52vh;min-height:120px;border-radius:20px;background:#000}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:14px}.top h1{flex:1;margin:0;font-size:24px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.chips button{width:auto;min-height:44px;font-size:14px}
+.found h3{margin:14px 0 0;font-size:13px;color:var(--mut)}
 .danger{background:none;color:var(--red)}
 #sum{position:fixed;left:0;right:0;bottom:0;padding:16px 20px calc(16px + env(safe-area-inset-bottom));background:var(--bar);color:#fff}
 #sum>div{max-width:580px;margin:auto;display:flex;align-items:center;gap:12px}#sum>div>div{flex:1}#sum button{width:auto;flex:none}#kcal{font-size:26px;font-weight:800}
@@ -67,6 +72,7 @@ footer{padding:0 20px;font-size:13px;color:var(--mut)}a{color:inherit}
     <div class="pick"><span id="pickText">Choose or take a photo</span><input id="file" type="file" accept="image/*" aria-label="Choose or take a photo"></div>
     <label>Note for the model (optional)<input id="note" maxlength="500" placeholder="150 g chicken (raw), fried in oil"></label>
     <button id="go" class="main" disabled>Analyze</button>
+    <button id="startCode" style="margin-top:10px">Scan a barcode</button>
   </section>
   <section id="wait" hidden><h1>Reading your plate</h1><p id="stage" role="status"></p></section>
   <p id="error" class="warn" role="alert" hidden></p>
@@ -77,6 +83,7 @@ footer{padding:0 20px;font-size:13px;color:var(--mut)}a{color:inherit}
     <div id="extras" class="extras"></div>
     <label>Add a food, in German or English<input id="q" type="search" autocomplete="off" placeholder="Rapsöl"></label>
     <div id="found" class="found"></div>
+    <button id="addCode" style="margin-top:10px">Scan a barcode</button>
     <div id="savePart">
     <h2>Nutrients</h2>
     <dl id="nutrients"></dl>
@@ -117,6 +124,7 @@ footer{padding:0 20px;font-size:13px;color:var(--mut)}a{color:inherit}
     <h2 id="buyTitle">Add a purchase</h2>
     <label id="pqLabel">Food, raw as bought<input id="pq" type="search" autocomplete="off" placeholder="Hähnchenbrust"></label>
     <div id="pFound" class="found"></div>
+    <button id="pCode" style="margin-bottom:14px">Scan a barcode</button>
     <p id="pChosen" hidden></p>
     <div class="half"><label>Weight in grams<input id="pGrams" type="number" min="1" max="100000" inputmode="decimal" placeholder="300"></label>
     <label>For how many meals<input id="pPortions" type="number" min="1" max="500" inputmode="numeric" placeholder="3"></label></div>
@@ -124,6 +132,39 @@ footer{padding:0 20px;font-size:13px;color:var(--mut)}a{color:inherit}
     <button id="pCancel" class="danger" hidden>Cancel</button>
   </section>
 </main>
+<dialog id="shop" aria-labelledby="shopTitle">
+  <div class="top"><h1 id="shopTitle"></h1><button id="shopClose" class="x" aria-label="Close">×</button></div>
+  <p id="shopError" class="warn" role="alert" hidden></p>
+  <div id="cam">
+    <div id="aim"><video id="video" muted playsinline></video></div>
+    <p id="camInfo" role="status" style="margin-top:12px"></p>
+    <div class="pick" style="margin-bottom:4px"><span>Use a photo of the barcode</span><input id="codeFile" type="file" accept="image/*" aria-label="Use a photo of the barcode"></div>
+    <label>Or type the number<input id="codeText" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="4 012345 678901"></label>
+    <button id="codeGo">Look up</button>
+  </div>
+  <div id="card" hidden>
+    <p id="cardSource" class="small"></p>
+    <div id="cardWarn"></div>
+    <dl id="cardValues"></dl>
+    <label id="cardAmountLabel"><span id="cardAmountText">Amount</span><input id="cardAmount" type="number" min="0" max="50000" step="any" inputmode="decimal"></label>
+    <div id="cardChips" class="chips"></div>
+    <button id="cardAdd" class="main"></button>
+    <button id="cardEdit" class="danger">Values are wrong</button>
+  </div>
+  <div id="label" hidden>
+    <p id="labelInfo"></p>
+    <label>Name<input id="lName" maxlength="150"></label>
+    <label>Brand (optional)<input id="lBrand" maxlength="60"></label>
+    <div class="half"><label>Values are per<select id="lUnit"><option value="g">100 g</option><option value="ml">100 ml</option></select></label>
+    <label>Pack size (optional)<input id="lPack" type="number" min="0" step="any" inputmode="decimal"></label></div>
+    <div id="lValues" class="half"></div>
+    <button id="lSave" class="main">Save label</button>
+    <div id="share" class="stock"><b>Help others, too</b>
+      <p class="small" style="margin:6px 0 0">This data exists because volunteers add products to <span style="white-space:nowrap">Open Food Facts</span>. What you enter here stays on your server. To share it, add the product there with a few photos of the pack. Their app makes this especially easy. It then comes back to you with a later monthly update.</p>
+      <div class="acts"><a class="link" target="_blank" rel="noopener noreferrer" href="https://world.openfoodfacts.org/cgi/product.pl?type=search_or_add&amp;action=display">On the website</a><a class="link" target="_blank" rel="noopener noreferrer" href="https://world.openfoodfacts.org/contribute">With their free app</a></div>
+      <p class="small" style="margin:0">Barcode: <span id="shareCode" style="user-select:all"></span></p></div>
+  </div>
+</dialog>
 <footer id="credit"></footer>
 <div id="sum" hidden><div><div><span id="kcal"></span><br><span id="macros"></span></div><button id="save" class="main">Save</button></div></div>
 <nav id="nav"><button id="tabScan" aria-current="page">Scan</button><button id="tabDay">Meals</button><button id="tabTrends">Trends</button><button id="tabPantry">Pantry</button></nav>
@@ -212,7 +253,7 @@ $('save').onclick = async () => {
   const lost = items.length - list.length;
   if (lost && !confirm(`${lost} ${lost === 1 ? 'food has' : 'foods have'} no match or no weight and will not be saved. Save the rest?`)) return;
   const meal = { eaten_at: $('when').value, items: list.map((i) => ({ code: i.code, grams: i.grams, name: i.seen_en || '', weight_source: i.weight_source,
-    pieces: i.pieces || 0, piece_grams: i.piece_grams || 0, pantry_id: i.pantry_id ?? null, point: i.point || null, options: i.options.slice(0, 20).map((o) => ({ code: o.code, name_de: o.name_de, name_en: o.name_en })) })) };
+    pieces: i.pieces || 0, piece_grams: i.piece_grams || 0, pantry_id: i.pantry_id ?? null, point: i.point || null, unit: i.unit || 'g', options: i.options.slice(0, 20).map((o) => ({ code: o.code, name_de: o.name_de, name_en: o.name_en })) })) };
   if (!editing) meal.analysis_id = analysisId;
   $('save').disabled = true;
   try {
@@ -293,7 +334,7 @@ function draw() {
   drawMarks();
   $('items').replaceChildren(...items.map((item, k) => {
     const food = item.options.find((o) => o.code === item.code);
-    const source = { note: 'Weight from your note', you: 'Weight set by you', usual: 'Usual small amount. Correct it if you know', pantry: 'From your pantry, raw as bought' }[item.weight_source] || 'Guessed by Qwen';
+    const source = { note: 'Weight from your note', you: 'Weight set by you', usual: 'Usual small amount. Correct it if you know', pantry: 'From your pantry, as bought' }[item.weight_source] || 'Guessed by Qwen';
     const info = el('span', { className: 'small' + (['photo', 'usual'].includes(item.weight_source) ? ' warn' : ''), textContent: source + (item.confidence === 'low' ? '. Not sure what this is' : '') });
     const check = item.code && item.matched_by === 'search' ? [el('span', { className: 'small warn', textContent: 'Closest match. Please check it.' })] : [];
     const grams = el('input', { className: 'grams', type: 'number', min: 0, max: 10000, inputMode: 'decimal', value: item.grams, ariaLabel: 'Grams of ' + (item.seen_en || food?.name_en) });
@@ -316,14 +357,14 @@ function draw() {
     grams.oninput = () => { item.grams = limit(grams.value, 10000); if (item.pieces) item.showEach(); mineNow(); };
     const select = el('select', { ariaLabel: 'Database match' },
       ...(item.code ? [] : [el('option', { value: '', textContent: 'No match. Choose one or add a food below' })]),
-      ...item.options.map((o) => el('option', { value: o.code, textContent: o.name_de + ' (' + o.name_en + ')' })));
+      ...item.options.map((o) => el('option', { value: o.code, textContent: optionText(o) })));
     select.value = item.code || '';
     const undo = item.instead ? [el('button', { className: 'link', textContent: 'Not from the pantry', onclick: () => { Object.assign(item, item.instead); delete item.instead; item.pantry_id = null; draw(); offerPantry(); } })] : [];
-    select.onchange = () => { item.pantry_id = null; delete item.instead; item.code = select.value || null; item.matched_by = 'you'; item.changes = []; draw(); };
+    select.onchange = () => { item.unit = item.options.find((o) => o.code === select.value)?.unit || 'g'; item.pantry_id = null; delete item.instead; item.code = select.value || null; item.matched_by = 'you'; item.changes = []; draw(); };
     const badge = $('photo').hidden ? [] : [el('button', { className: 'badge' + (item.point ? '' : ' none'), ariaLabel: item.point ? `Show ${item.seen_en} on the photo` : `Place a marker for ${item.seen_en} on the photo`,
       onclick: () => { if (!item.point) { item.point = [0.5, 0.5]; marked = item; draw(); } highlight(item, 'photo'); } }, el('i', { textContent: k + 1 }))];
     return el('div', { className: 'item' + (item === marked ? ' on' : '') }, el('div', { className: 'row' }, ...badge,
-      el('div', { className: 'grow' }, el('b', { textContent: item.seen_en || food?.name_en || '' }), info), grams, el('span', { textContent: 'g' }),
+      el('div', { className: 'grow' }, el('b', { textContent: item.seen_en || food?.name_en || '' }), info), grams, el('span', { textContent: item.unit || 'g' }),
       el('button', { className: 'x', ariaLabel: 'Remove', textContent: '×', onclick: () => { items = items.filter((i) => i !== item); draw(); } })), ...pieces, select, ...check, ...undo,
       ...(item.changes?.length ? [el('span', { className: 'small', textContent: item.changes.join('. ') + ' by Qwen on a second look.' })] : []));
   }));
@@ -331,10 +372,11 @@ function draw() {
 }
 function macros(t) { return `${num(t.protein.amount)} g protein, ${num(t.carbs.amount)} g carbs, ${num(t.fat.amount)} g fat`; }
 function table(t) {
+  const none = (k) => t[k].missing_for.length && !t[k].amount;  // nothing known at all
   return Object.entries(LABELS).flatMap(([k, label]) => [el('dt', { textContent: label + (t[k].missing_for.length ? ' *' : '') }),
-    el('dd', { textContent: `${num(t[k].amount)} ${t[k].unit}` }), el('dd', { textContent: t[k].percent + '%' })]);
+    el('dd', { textContent: none(k) ? 'unknown' : `${num(t[k].amount)} ${t[k].unit}` }), el('dd', { textContent: none(k) ? '' : t[k].percent + '%' })]);
 }
-function footnote(t) { return (Object.keys(LABELS).some((k) => t[k].missing_for.length) ? '* Incomplete: the BLS has no value for at least one food. ' : '') + '% of EU daily reference intakes; fiber from the DGE.'; }
+function footnote(t) { return (Object.keys(LABELS).some((k) => t[k].missing_for.length) ? '* Incomplete: at least one food has no known value. ' : '') + '% of EU daily reference intakes; fiber from the DGE.'; }
 function savable() { return items.some((i) => i.code && i.grams > 0); }
 function showSave() { $('save').disabled = !savable(); $('savePart').hidden = !items.length; $('sum').hidden = !items.length || $('result').hidden; }
 function calculate() { showSave(); clearTimeout(timer); const mine = ++calcRun; timer = setTimeout(() => recalc(mine), 200); }
@@ -351,6 +393,120 @@ async function recalc(mine) {
     $('missing').textContent = (uncounted ? 'Foods without a match are not counted. ' : '') + footnote(t);
   } catch (e) { if (mine === calcRun) { $('kcal').textContent = '–'; $('macros').textContent = e.message; } }
 }
+const optionText = (o) => o.name_de === o.name_en ? o.name_de : o.name_de + ' (' + o.name_en + ')';
+const asFood = (p) => ({ code: p.code, name_de: p.title, name_en: p.title, unit: p.unit });
+async function findFoods(q, raw) {  // BLS first, then packaged products
+  const [foods, shop] = await Promise.all([api(`/foods/search?limit=6${raw ? '&raw=true' : ''}&q=` + encodeURIComponent(q)), api('/products/search?limit=8&q=' + encodeURIComponent(q)).catch(() => ({ results: [] }))]);
+  return [foods.results, shop.results];
+}
+function resultList([foods, products], pickFood, pickProduct) {
+  if (!foods.length && !products.length) return [el('p', { textContent: 'Nothing found.' })];
+  const row = (name, note, onclick) => el('button', { onclick }, el('span', { textContent: name }), el('span', { className: 'small', style: 'flex:none', textContent: note }));
+  return [...foods.map((f) => row(f.name_de, f.per_100g.kcal + ' kcal', () => pickFood(f))), ...(products.length ? [el('h3', { textContent: 'Packaged products' })] : []),
+    ...products.map((p) => row(p.title, p.values.kcal == null ? '' : Math.round(p.values.kcal) + ' kcal', () => pickProduct(p)))];
+}
+
+// Barcodes: camera pictures go to our own server, which reads the code. Works in every browser.
+let shopRun = 0, stream = null, product = null, usage = null;
+const REQUIRED = ['kcal', 'fat', 'carbs', 'protein'], ENTRY = { kcal: 'Energy (kcal)', fat: 'Fat (g)', saturated_fat: 'of which saturated (g)', carbs: 'Carbs (g)', sugar: 'of which sugar (g)', fiber: 'Fiber (g)', protein: 'Protein (g)', salt: 'Salt (g)' };
+const fieldText = (v) => v == null ? '' : Math.round(v * 100) / 100;
+function shopView(view, title) {
+  for (const id of ['cam', 'card', 'label']) $(id).hidden = id !== view;
+  $('shopTitle').textContent = title; $('shopError').hidden = true; $('shop').scrollTop = 0;
+  if (view !== 'cam') stopCamera();
+}
+function shopFail(e) { $('shopError').textContent = e.message; $('shopError').hidden = false; $('shopError').scrollIntoView({ block: 'nearest' }); }
+function stopCamera() { shopRun++; stream?.getTracks().forEach((s) => s.stop()); stream = null; $('video').srcObject = null; }
+$('shop').onclose = stopCamera;
+$('shopClose').onclick = () => $('shop').close();
+function openShop(use) { usage = use; $('codeText').value = ''; $('codeFile').value = ''; if (!$('shop').open) $('shop').showModal(); startCamera(); }
+async function startCamera() {
+  stopCamera(); shopView('cam', 'Scan a barcode');
+  const mine = shopRun; $('aim').hidden = false; $('camInfo').textContent = 'Starting the camera';
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('none');
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (mine !== shopRun) return s.getTracks().forEach((x) => x.stop());
+    stream = s; $('video').srcObject = s; await $('video').play();
+    s.getVideoTracks()[0].applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  } catch { if (mine === shopRun) { $('aim').hidden = true; $('camInfo').textContent = 'The camera is not available. Allow it in the browser, or use one of these:'; } return; }
+  $('camInfo').textContent = 'Hold the phone about 20 cm away. The barcode may be anywhere in the picture, in any direction.';
+  const canvas = document.createElement('canvas'), v = $('video'), began = Date.now(), seen = new Set();
+  while (mine === shopRun) {
+    if (v.videoWidth) {
+      const k = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight)); canvas.width = v.videoWidth * k; canvas.height = v.videoHeight * k;
+      canvas.getContext('2d').drawImage(v, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.7));
+      try {
+        const { barcode } = await api('/barcode', { method: 'POST', body: blob });
+        if (mine !== shopRun) return;
+        if (barcode && !seen.has(barcode)) { seen.add(barcode); continue; }  // read it twice before trusting it
+        if (barcode) { navigator.vibrate?.(60); return lookUp(barcode); }
+        if (Date.now() - began > 12000) $('camInfo').textContent = 'Not found yet. If the lines look blurry, move further away. Avoid reflections, or take a normal photo below: that focuses best.';
+      } catch (e) { if (mine !== shopRun) return; $('camInfo').textContent = e.message; await new Promise((x) => setTimeout(x, 1500)); }
+    }
+    await new Promise((x) => setTimeout(x, 200));
+  }
+}
+$('codeFile').onchange = async () => {
+  const f = $('codeFile').files[0]; if (!f) return;
+  try { const { barcode } = await api('/barcode', { method: 'POST', body: f }); if (barcode) lookUp(barcode); else throw new Error('No barcode found in this photo.'); } catch (e) { shopFail(e); }
+  $('codeFile').value = '';
+};
+$('codeGo').onclick = () => { const c = $('codeText').value.replace(/[\s-]/g, ''); if (c) lookUp(c); };
+$('codeText').onkeydown = (e) => { if (e.key === 'Enter') $('codeGo').click(); };
+async function lookUp(code) {
+  $('shopError').hidden = true;
+  try { showProduct(await api('/products/' + encodeURIComponent(code))); }
+  catch (e) {
+    if (!/not in the database/.test(e.message)) return shopFail(e);
+    const about = await api('/about').catch(() => ({}));
+    enterLabel({ code, name: '', brand: '', unit: 'g', pack: null, serving: null, values: {} }, 'Unknown product',
+      (about.products_wanted && !about.products ? 'The product database is still being downloaded, so try again later. Or copy' : 'Copy') + ` the values from the pack once, and the app will remember them. Barcode ${code}.`);
+  }
+}
+function openProduct(p, use) { usage = use; if (!$('shop').open) $('shop').showModal(); showProduct(p); }
+function showProduct(p) {
+  product = p;
+  if (p.missing.length) return enterLabel(p, p.title, 'Some values are missing for this product. Please complete them from the pack.');
+  shopView('card', p.title);
+  $('cardSource').textContent = (p.source === 'you' ? 'Entered by you' : 'From Open Food Facts, entered by volunteers. Compare with the pack') + `. Per 100 ${p.unit}:`;
+  $('cardWarn').replaceChildren(...p.warnings.map((w) => el('p', { className: 'warn', textContent: w + ' Please check the pack.' })));
+  $('cardValues').replaceChildren(...Object.entries(ENTRY).flatMap(([k, name]) => [el('dt', { textContent: name.replace(/ \(.*/, '') }), el('dd', { textContent: p.values[k] == null ? 'unknown' : fieldText(p.values[k]) }), el('dd', { textContent: p.values[k] == null ? '' : k === 'kcal' ? 'kcal' : 'g', style: 'font-weight:400' })]));
+  const pantry = usage === 'pantry';
+  $('cardAmountLabel').hidden = $('cardChips').hidden = pantry;
+  $('cardAmountText').textContent = `How much did you have? (${p.unit})`;
+  $('cardAmount').value = p.serving || 100;
+  $('cardChips').replaceChildren(...[[p.serving, 'Portion'], [p.pack && p.pack / 2, 'Half pack'], [p.pack, 'Whole pack'], [100, '']].filter(([v]) => v).map(([v, name]) =>
+    el('button', { textContent: `${name} ${fieldText(v)} ${p.unit}`.trim(), onclick: () => { $('cardAmount').value = fieldText(v); } })));
+  $('cardAdd').textContent = pantry ? 'Use for the pantry' : 'Add to meal';
+}
+$('cardAdd').onclick = () => {
+  const food = asFood(product);
+  if (usage === 'pantry') { $('shop').close(); choose(food); $('pGrams').value = product.pack ?? ''; return (product.pack ? $('pPortions') : $('pGrams')).focus(); }
+  const grams = Number($('cardAmount').value);
+  if (!(grams > 0 && grams <= 10000)) return shopFail(new Error('Please enter an amount up to 10000.'));
+  $('shop').close();
+  if (usage === 'start') { reset(); $('hiddenNote').textContent = 'Add more foods below, or save.'; $('resultTitle').textContent = 'Your meal'; $('extras').replaceChildren(); $('when').value = localTime(); $('delete').hidden = true; $('again').textContent = 'Discard and start over'; $('save').textContent = 'Save'; show('result'); offerPantry(); }
+  items.push({ code: food.code, seen_en: food.name_en, grams, unit: food.unit, weight_source: 'you', confidence: 'high', options: [food] });
+  $('q').value = ''; $('found').replaceChildren(); draw();
+};
+$('cardEdit').onclick = () => enterLabel(product, 'Correct the values', 'Your version is used from now on. Saved meals keep their numbers.');
+function enterLabel(p, title, text) {
+  product = p; shopView('label', title); $('labelInfo').textContent = text; $('shareCode').textContent = p.code.replace('ean:', '');
+  $('lName').value = p.name; $('lBrand').value = p.brand; $('lUnit').value = p.unit; $('lPack').value = p.pack ?? '';
+  $('lValues').replaceChildren(...Object.entries(ENTRY).map(([k, name]) => el('label', { textContent: name + (REQUIRED.includes(k) ? '' : ', optional') }, el('input', { id: 'l_' + k, type: 'number', min: 0, step: 'any', inputMode: 'decimal', value: fieldText(p.values[k]) }))));
+}
+$('lSave').onclick = async () => {
+  const value = (id) => $(id).value === '' ? null : Number($(id).value);
+  const body = { code: product.code, name: $('lName').value, brand: $('lBrand').value, unit: $('lUnit').value, pack: value('lPack') || null, serving: product.serving, values: { ...product.values, ...Object.fromEntries(Object.keys(ENTRY).map((k) => [k, value('l_' + k)])) } };
+  if (!body.name.trim() || REQUIRED.some((k) => body.values[k] == null)) return shopFail(new Error('Please enter the name, energy, fat, carbs and protein.'));
+  $('lSave').disabled = true;
+  try { showProduct(await api('/products', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })); } catch (e) { shopFail(e); }
+  $('lSave').disabled = false;
+};
+$('startCode').onclick = () => openShop('start'); $('addCode').onclick = () => openShop('meal'); $('pCode').onclick = () => openShop('pantry');
+
 async function offerPantry() {
   $('extras').querySelector('.fromPantry')?.remove();
   try {
@@ -359,8 +515,8 @@ async function offerPantry() {
     const free = stock.filter((s) => s.left && !items.some((i) => i.pantry_id === s.id));
     $('extras').querySelector('.fromPantry')?.remove();
     if (free.length) $('extras').append(el('div', { className: 'fromPantry extras', style: 'width:100%;margin:0' }, el('b', { textContent: 'From your pantry?', style: 'width:100%' }),
-      ...free.map((s) => el('button', { textContent: `+ ${s.name_de} (${s.portion} g)`, onclick: () => {
-        items.push({ code: s.code, seen_en: s.name_en, grams: s.portion, weight_source: 'pantry', confidence: 'high', pantry_id: s.id, options: [s] }); draw(); offerPantry();
+      ...free.map((s) => el('button', { textContent: `+ ${s.name_de} (${s.portion} ${s.unit})`, onclick: () => {
+        items.push({ code: s.code, seen_en: s.name_en, grams: s.portion, unit: s.unit, weight_source: 'pantry', confidence: 'high', pantry_id: s.id, options: [s] }); draw(); offerPantry();
       } }))));
   } catch { /* only a shortcut */ }
 }
@@ -420,8 +576,8 @@ async function openTrends(kind, d) {
 
 let chosen = null, changing = null, pantryRun = 0;
 function choose(food) {
-  chosen = food; $('pChosen').hidden = !food; $('pqLabel').hidden = !!changing;
-  $('pChosen').replaceChildren(...(food ? [el('b', { textContent: food.name_de, style: 'color:var(--ink)' }), ' (' + food.name_en + ')'] : []));
+  chosen = food; $('pChosen').hidden = !food; $('pqLabel').hidden = $('pCode').hidden = !!changing;
+  $('pChosen').replaceChildren(...(food ? [el('b', { textContent: food.name_de, style: 'color:var(--ink)' }), food.name_en === food.name_de ? '' : ' (' + food.name_en + ')'] : []));
   $('pq').value = ''; $('pFound').replaceChildren();
 }
 function purchaseForm(stock = null) {
@@ -436,8 +592,8 @@ async function openPantry() {
     const { items: stock } = await api('/pantry');
     if (mine !== pantryRun) return;
     $('stocks').replaceChildren(...stock.map((s) => el('div', { className: 'stock' },
-      el('div', { className: 'row' }, el('div', {}, el('b', { textContent: s.name_de }), el('span', { className: 'small', textContent: s.left ? `${s.portion} g per meal, ${s.portions_left || 'no'} ${s.portions_left === 1 ? 'meal' : 'meals'} left` : 'Used up' })),
-        el('span', { className: 'left', textContent: `${s.left} g` })),
+      el('div', { className: 'row' }, el('div', {}, el('b', { textContent: s.name_de }), el('span', { className: 'small', textContent: s.left ? `${s.portion} ${s.unit} per meal, ${s.portions_left || 'no'} ${s.portions_left === 1 ? 'meal' : 'meals'} left` : 'Used up' })),
+        el('span', { className: 'left', textContent: `${s.left} ${s.unit}` })),
       el('div', { className: 'meter' }, el('i', { style: `width:${Math.min(100, s.left / s.grams * 100)}%` })),
       el('div', { className: 'acts' }, el('button', { className: 'link', textContent: 'Change', onclick: () => { purchaseForm(s); $('buyTitle').scrollIntoView({ block: 'center' }); } }),
         el('button', { className: 'link', textContent: s.left ? 'Remove' : 'Clear', onclick: async () => {
@@ -464,9 +620,9 @@ $('pq').oninput = () => {
     const q = $('pq').value.trim();
     if (!q) return $('pFound').replaceChildren();
     try {
-      const { results } = await api('/foods/search?raw=true&limit=6&q=' + encodeURIComponent(q));
+      const results = await findFoods(q, true);
       if (mine !== pSearch) return;
-      $('pFound').replaceChildren(...(results.length ? results.map((f) => el('button', { onclick: () => { pSearch++; choose(f); $('pGrams').focus(); } }, el('span', { textContent: f.name_de }), el('span', { className: 'small', textContent: f.per_100g.kcal + ' kcal' }))) : [el('p', { textContent: 'Nothing found.' })]));
+      $('pFound').replaceChildren(...resultList(results, (f) => { pSearch++; choose(f); $('pGrams').focus(); }, (p) => { pSearch++; openProduct(p, 'pantry'); }));
     } catch (e) { fail(e); }
   }, 250);
 };
@@ -478,12 +634,12 @@ $('q').oninput = () => {
     const q = $('q').value.trim();
     if (!q) return $('found').replaceChildren();
     try {
-      const { results } = await api('/foods/search?limit=6&q=' + encodeURIComponent(q));
+      const results = await findFoods(q, false);
       if (mine !== searchRun) return;
-      $('found').replaceChildren(...(results.length ? results.map((f) => el('button', { onclick: () => {
-        items.push({ code: f.code, seen_en: f.name_en, grams: f.per_100g.kcal > 600 ? 10 : 100, weight_source: 'photo', confidence: 'high', options: [f] });
-        items.at(-1).weight_source = 'you'; $('q').value = ''; $('found').replaceChildren(); draw();
-      } }, el('span', { textContent: f.name_de }), el('span', { className: 'small', textContent: f.per_100g.kcal + ' kcal' }))) : [el('p', { textContent: 'Nothing found.' })]));
+      $('found').replaceChildren(...resultList(results, (f) => {
+        items.push({ code: f.code, seen_en: f.name_en, grams: f.per_100g.kcal > 600 ? 10 : 100, weight_source: 'you', confidence: 'high', options: [f] });
+        $('q').value = ''; $('found').replaceChildren(); draw();
+      }, (p) => openProduct(p, 'meal')));
     } catch (e) { fail(e); }
   }, 250);
 };

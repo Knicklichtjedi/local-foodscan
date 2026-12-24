@@ -1,4 +1,5 @@
 import asyncio
+import io
 import logging
 import os
 import re
@@ -9,12 +10,17 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Form, HTTPException, Query, UploadFile
+import zxingcpp
+from fastapi import FastAPI, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
+from PIL import Image
 from pydantic import BaseModel, Field
 
 from .analyze import AnalyzeError, Model, analyze, prepare_photo
 from .meals import Meals
+from .products import CREDIT, REQUIRED, UNITS, Products, barcode, check_digit_ok
+from .products import info as products_info
+from .products import wanted_countries
 from .search import FoodIndex
 
 MAX_UPLOAD = 20 * 1024 * 1024
@@ -53,6 +59,7 @@ async def lifespan(app):
             "SELECT code, value FROM food_values WHERE nutrient = 'ENERCC'")}
     app.state.model = Model()
     app.state.meals = Meals()
+    app.state.products = Products(app.state.meals)
     app.state.jobs = {}      # analyses, in memory only until a meal is saved
     app.state.photos = {}    # the reduced photo of each of these analyses
     app.state.tasks = set()
@@ -63,7 +70,7 @@ async def lifespan(app):
     await app.state.model.http.aclose()
 
 
-app = FastAPI(title="Food scanner API", version="0.6.0", lifespan=lifespan)
+app = FastAPI(title="Food scanner API", version="0.7.0", lifespan=lifespan)
 
 
 def values(db, code, nutrients=None):
@@ -154,12 +161,41 @@ def food(code: str):
 
 
 class Item(BaseModel):
-    code: str = Field(max_length=10)
+    code: str = Field(max_length=24)  # BLS code, or "ean:" and a barcode
     grams: float = Field(ge=0, le=10000, allow_inf_nan=False)
 
 
 class Meal(BaseModel):
     items: list[Item] = Field(min_length=1, max_length=50)
+
+
+def food_names(db, code):
+    if code.startswith("ean:"):
+        product = app.state.products.get(code)
+        return product and (product["title"], product["title"])
+    row = db.execute("SELECT name_de, name_en FROM foods WHERE code = ?", (code,)).fetchone()
+    return row and tuple(row)
+
+
+def shown_values(db, code):
+    """(field, value per 100 g, unit) from the BLS or from a product label."""
+    if code.startswith("ean:"):
+        product = app.state.products.get(code)
+        return [(field, product["values"].get(field), UNITS[field]) for field, _ in SHOWN.values()]
+    return [(SHOWN[v["nutrient"]][0], v["value"], v["unit"]) for v in values(db, code, SHOWN)]
+
+
+def energy_of(code):
+    if code.startswith("ean:"):
+        product = app.state.products.get(code)
+        return (product and product["values"].get("kcal")) or 0
+    return app.state.energy.get(code, 0)
+
+
+def keep_products(codes):
+    """A product may vanish from the next export. Meals and the pantry keep a copy."""
+    for code in {c for c in codes if c.startswith("ean:")}:
+        app.state.products.save(app.state.products.get(code), edited=False)
 
 
 @app.post("/meals/calculate")
@@ -169,30 +205,109 @@ def calculate(meal: Meal):
     items = []
     with closing(connect()) as db:
         for item in meal.items:
-            row = db.execute("SELECT name_de, name_en FROM foods WHERE code = ?", (item.code,)).fetchone()
-            if not row:
+            names = food_names(db, item.code)
+            if not names:
                 raise HTTPException(422, f"Unknown food code: {item.code}")
             kcal = 0.0
-            for v in values(db, item.code, SHOWN):
-                total = totals[SHOWN[v["nutrient"]][0]]
-                total["unit"] = v["unit"]
-                if v["value"] is None:
+            for field, value, unit in shown_values(db, item.code):
+                total = totals[field]
+                total["unit"] = unit
+                if value is None:
                     if item.code not in total["missing_for"]:
                         total["missing_for"].append(item.code)
                     continue
-                amount = v["value"] * item.grams / 100
+                amount = value * item.grams / 100
                 total["amount"] += amount
-                if v["nutrient"] == "ENERCC":
+                if field == "kcal":
                     kcal = amount
-            items.append({"code": item.code, "grams": item.grams, **dict(row), "kcal": round(kcal, 1)})
+            items.append({"code": item.code, "grams": item.grams, "name_de": names[0], "name_en": names[1], "kcal": round(kcal, 1)})
     for total in totals.values():
         total["percent"] = round(total["amount"] / total["reference"] * 100)
         total["amount"] = round(total["amount"], 2)
     return {"items": items, "totals": totals}
 
 
+RETAIL = [zxingcpp.BarcodeFormat.EAN13, zxingcpp.BarcodeFormat.EAN8, zxingcpp.BarcodeFormat.UPCA, zxingcpp.BarcodeFormat.UPCE]
+
+
+def read_barcode(data):
+    try:
+        image = Image.open(io.BytesIO(data))
+        if image.width * image.height > 60_000_000:
+            raise HTTPException(413, "The picture is too large")
+        image = image.convert("L")
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
+        raise HTTPException(422, "This picture can't be read") from error
+    image.thumbnail((3000, 3000))
+    # Enlarging helps with small codes. Sharpening doesn't: it turned blurry codes into wrong numbers.
+    for factor in (1, 2) if max(image.size) <= 2000 else (1,):
+        picture = image.resize((image.width * 2, image.height * 2), Image.Resampling.BICUBIC) if factor == 2 else image
+        for result in zxingcpp.read_barcodes(picture, formats=RETAIL):
+            if result.valid and barcode(result.text):
+                return result.text
+    return None
+
+
+@app.post("/barcode")
+async def find_barcode(request: Request):
+    """The body is one camera picture. Nothing is stored."""
+    data = b""
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_UPLOAD:
+            raise HTTPException(413, "The picture is larger than 20 MB")
+    return {"barcode": await asyncio.to_thread(read_barcode, data)}
+
+
+@app.get("/products/search")
+def search_products(q: str = Query(min_length=1, max_length=100), limit: int = Query(10, ge=1, le=50)):
+    return {"query": q, "results": app.state.products.search(q, limit)}
+
+
+@app.get("/products/{code}")
+def get_product(code: str):
+    digits = code.removeprefix("ean:")
+    if not barcode(digits):
+        raise HTTPException(422, "A barcode has 8 to 14 digits")
+    product = app.state.products.get(digits)
+    if product:
+        return product
+    if not check_digit_ok(digits):
+        raise HTTPException(422, "This barcode has a typo: its last digit doesn't fit the others")
+    raise HTTPException(404, "This product is not in the database")
+
+
+class Label(BaseModel):
+    """What is printed on the pack, per 100 g or 100 ml."""
+    code: str = Field(max_length=24)
+    name: str = Field(min_length=1, max_length=150)
+    brand: str = Field("", max_length=60)
+    unit: Literal["g", "ml"] = "g"
+    pack: float | None = Field(None, gt=0, le=50000, allow_inf_nan=False)
+    serving: float | None = Field(None, gt=0, le=5000, allow_inf_nan=False)
+    values: dict[str, Annotated[float, Field(ge=0, le=5000, allow_inf_nan=False)] | None]
+
+
+@app.post("/products", status_code=201)
+def save_label(label: Label):
+    """Enter a missing product or correct one. Your version then always wins."""
+    code = barcode(label.code.removeprefix("ean:"))
+    if not code or not label.name.strip():
+        raise HTTPException(422, "Please enter a barcode and a name")
+    if set(label.values) - set(UNITS):
+        raise HTTPException(422, "Unknown nutrient")
+    if any(label.values.get(f) is None for f in REQUIRED):
+        raise HTTPException(422, "Please enter energy, fat, carbs and protein")
+    entered = {f: label.values.get(f) for f in UNITS}
+    if entered["kcal"] > 1000 or any(v is not None and v > 100 for f, v in entered.items() if UNITS[f] == "g"):
+        raise HTTPException(422, "A value is too high for 100 g. Please check the label.")
+    entered["kj"] = round(entered["kcal"] * 4.184, 1)
+    app.state.products.save({**label.model_dump(), "name": " ".join(label.name.split()), "brand": " ".join(label.brand.split()), "values": entered})
+    return app.state.products.get(label.code)
+
+
 class FoodRef(BaseModel):
-    code: str = Field(max_length=10)
+    code: str = Field(max_length=24)
     name_de: str = Field(max_length=300)
     name_en: str = Field(max_length=300)
 
@@ -204,6 +319,7 @@ class SavedItem(Item):
     piece_grams: float = Field(0, ge=0, le=10000, allow_inf_nan=False)
     options: list[FoodRef] = Field([], max_length=20)
     pantry_id: int | None = None
+    unit: Literal["g", "ml"] = "g"
     point: list[Annotated[float, Field(ge=0, le=1)]] | None = Field(None, min_length=2, max_length=2)  # on the photo
 
 
@@ -220,6 +336,7 @@ def meal_values(meal):
     if meal.eaten_at.tzinfo:
         raise HTTPException(422, "eaten_at must be local time without a time zone")
     totals = calculate(Meal(items=[Item(code=i.code, grams=i.grams) for i in meal.items]))["totals"]
+    keep_products(i.code for i in meal.items)
     return meal.eaten_at.strftime("%Y-%m-%dT%H:%M"), [i.model_dump() for i in meal.items], totals
 
 
@@ -282,7 +399,7 @@ def stats(start: date, end: date, today: date):
             name = next(((o["name_de"], o["name_en"]) for o in i["options"] if o["code"] == i["code"]), (i["name"], i["name"]))
             food_ = foods.setdefault(i["code"], {"code": i["code"], "name_de": name[0], "name_en": name[1], "grams": 0, "kcal": 0, "days": set()})
             food_["grams"] += i["grams"]
-            food_["kcal"] += app.state.energy.get(i["code"], 0) * i["grams"] / 100
+            food_["kcal"] += energy_of(i["code"]) * i["grams"] / 100
             food_["days"].add(day_)
     counted = [d for d in days if d != today.isoformat()] or list(days)
     average = finish(add_up(t for d in counted for _, t in days[d]), len(counted)) if counted else None
@@ -294,23 +411,28 @@ def stats(start: date, end: date, today: date):
 
 
 class Purchase(BaseModel):
-    code: str = Field(max_length=10)
+    code: str = Field(max_length=24)
     grams: float = Field(gt=0, le=100000, allow_inf_nan=False)
     portions: int = Field(ge=1, le=500)
 
 
 @app.get("/pantry")
 def pantry():
-    return {"items": app.state.meals.pantry()}
+    items = app.state.meals.pantry()
+    for item in items:
+        product = app.state.products.get(item["code"]) if item["code"].startswith("ean:") else None
+        item["unit"] = product["unit"] if product else "g"
+    return {"items": items}
 
 
 @app.post("/pantry", status_code=201)
 def buy(purchase: Purchase):
     with closing(connect()) as db:
-        row = db.execute("SELECT name_de, name_en FROM foods WHERE code = ?", (purchase.code,)).fetchone()
-    if not row:
+        names = food_names(db, purchase.code)
+    if not names:
         raise HTTPException(422, "Unknown food code")
-    return {"id": app.state.meals.add_to_pantry(purchase.code, *row, purchase.grams, purchase.portions)}
+    keep_products([purchase.code])
+    return {"id": app.state.meals.add_to_pantry(purchase.code, *names, purchase.grams, purchase.portions)}
 
 
 @app.put("/pantry/{item_id}")
@@ -347,4 +469,4 @@ def meal_photo(meal_id: str, small: bool = False):
 @app.get("/about")
 def about():
     """Shown on the 'About the data' screen; CC BY 4.0 requires it."""
-    return {"sources": [CITATION]}
+    return {"sources": [CITATION] + ([CREDIT] if products_info() else []), "products": products_info(), "products_wanted": wanted_countries() is not None}

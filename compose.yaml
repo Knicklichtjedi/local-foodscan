@@ -31,9 +31,22 @@ services:
     environment:
       - LLM_URL=${LLM_URL}
       - LLM_MODEL=${LLM_MODEL}
+      - PRODUCT_COUNTRIES=${PRODUCT_COUNTRIES:-all}
     volumes:
       - ./data:/srv/data
     restart: unless-stopped
+
+  # Downloads the Open Food Facts export (about 1 GB) and refreshes it every month.
+  products:
+    build: .
+    command: python -m app.products watch
+    environment:
+      - PRODUCT_COUNTRIES=${PRODUCT_COUNTRIES:-all}
+      - PRODUCT_COUNTRY_FIRST=${PRODUCT_COUNTRY_FIRST:-germany}
+      - PRODUCT_DAYS=${PRODUCT_DAYS:-30}
+    volumes:
+      - ./data:/srv/data
+    restart: on-failure
 
 volumes:
   tailscale-data-foodscan:
