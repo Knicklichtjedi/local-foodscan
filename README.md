@@ -6,7 +6,8 @@ A vision model behind [llama.cpp](https://github.com/ggml-org/llama.cpp) names t
 weight. You correct what is wrong. All nutrient values come from the Bundeslebensmittelschlüssel (BLS), the
 German nutrient database, never from the model.
 
-- **Scan:** foods, weights and BLS matches from one photo, with an optional note
+- **Scan:** foods, weights and BLS matches from one photo, with an optional note. Numbered markers show which
+  food is where.
 - **Meals:** saved meals with photos and daily totals
 - **Trends:** averages by week, month and year
 - **Pantry:** weights you know, such as 300 g of chicken for three meals, replace guesses

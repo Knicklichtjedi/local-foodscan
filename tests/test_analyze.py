@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app import main
-from app.analyze import AnalyzeError, Model, prepare_photo, weight_in_note
+from app.analyze import AnalyzeError, Model, clean_point, prepare_photo, spread_points, weight_in_note
 from app.meals import Meals
 
 FOODS = {"items": [
@@ -347,3 +347,29 @@ def test_stats(api):
 def test_pantry_search_prefers_raw(api):
     first = lambda q: api.get("/foods/search", params={"q": q, "raw": True}).json()["results"][0]["code"]
     assert [first(q) for q in ("Reis", "Lachs", "Butter", "Gouda", "Haferflocken")] == ["C352000", "T410100", "Q611000", "M402600", "C133000"]
+
+
+@pytest.mark.no_bls
+@pytest.mark.parametrize("raw, expected", [
+    ([500, 250], [0.5, 0.25]), ([0, 1000], [0.0, 1.0]), ([], None), (None, None), ([0, 0], None), ([1280, 960], None),
+    ([-5, 10], None), ([1, 2, 3], None), (["1", "2"], None)])
+def test_marker_position(raw, expected):
+    assert clean_point(raw) == expected
+
+
+def test_marker_is_saved_with_the_meal(run, api):
+    foods = one("rice, boiled", "Reis, gekocht")
+    foods["items"][0]["point_2d"] = [400, 600]
+    assert run(FakeServer(foods=foods, second="broken"))["result"]["items"][0]["point"] == [0.4, 0.6]
+    save = lambda point: api.post("/meals", json={"eaten_at": "2026-01-31T12:00", "items": [{**ITEM, "point": point}]}).status_code
+    assert [save(p) for p in ([0.4, 0.6], None, [0.4], [0.4, 7])] == [201, 201, 422, 422]
+    assert [m["items"][0]["point"] for m in api.get("/meals", params={"day": "2026-01-31"}).json()["meals"]] == [[0.4, 0.6], None]
+
+
+@pytest.mark.no_bls
+def test_markers_do_not_cover_each_other():
+    items = [{"point": p} for p in ([0.5, 0.5], [0.51, 0.5], None, [0.5, 0.5], [0.99, 0.99], [0.99, 0.99])]
+    spread_points(items)
+    points = [i["point"] for i in items if i["point"]]
+    assert points[0] == [0.5, 0.5] and all(0 <= v <= 1 for p in points for v in p)
+    assert all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) >= 0.08 for k, a in enumerate(points[:4]) for b in points[:k])

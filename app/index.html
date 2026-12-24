@@ -21,11 +21,18 @@ input,select{width:100%;height:48px;padding:0 14px;border:1px solid #8f7c96;bord
 label{display:block;margin:14px 0;font-size:14px;font-weight:600}label input{margin-top:6px;font-weight:400}
 .pick:focus-within,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #d64a84;outline-offset:2px}
 .pick{position:relative;margin:0}.pick input{position:absolute;inset:0;height:100%;opacity:0;margin:0}
-#photo{display:block;width:100%;max-height:46vh;object-fit:cover;background:#b3124e}
+#photoBox{position:relative}#photoBox:has(#photo[hidden]){display:none}
+#photo{display:block;width:100%;max-height:46vh;object-fit:cover}
+#photoBox.marks{width:fit-content;margin:auto}#photoBox.marks #photo{width:auto;max-width:100%;max-height:62vh}
+.mark{position:absolute;width:44px;height:44px;min-height:0;margin:-22px 0 0 -22px;padding:0;background:none;touch-action:none;cursor:grab}
+.mark i,.badge i{display:grid;place-items:center;width:30px;height:30px;border-radius:15px;font:700 15px/1 system-ui,sans-serif;background:#fff;color:#24112b}
+.mark i{box-shadow:0 0 0 2px #24112b,0 2px 6px rgba(22,10,30,.5)}.mark.on{z-index:1}.mark.on i{background:#ffc831;transform:scale(1.25)}
+.badge{flex:none!important;width:34px;min-height:44px;padding:0;background:none}.badge i{background:var(--pan);color:var(--ink)}.badge.none i{background:none;border:1px dashed #8f7c96;color:var(--mut)}
+.item.on .badge i{background:#ffc831;color:#24112b;border:0}
 .item{padding:14px 0;border-bottom:1px solid var(--line)}
-.row{display:flex;gap:10px;align-items:center}.row>:first-child{flex:1}
+.row{display:flex;gap:10px;align-items:center}.row>.grow,.stock .row>:first-child{flex:1}
 .row b{display:block}.small{font-size:13px;color:var(--mut)}.warn{color:var(--red)}
-.grams{flex:none;width:92px;text-align:right;font-weight:700}
+.grams{flex:none;width:82px;text-align:right;font-weight:700}
 .x{flex:none;width:44px;min-height:44px;padding:0;background:none;color:var(--mut);font-size:22px;font-weight:400}
 .item select{margin-top:10px}
 .extras{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.extras button{width:auto;min-height:44px;font-size:14px}
@@ -52,7 +59,7 @@ footer{padding:0 20px;font-size:13px;color:var(--mut)}a{color:inherit}
 </style>
 </head>
 <body>
-<img id="photo" alt="Your meal" hidden>
+<div id="photoBox"><img id="photo" alt="Your meal" hidden><div id="marks"></div></div>
 <main>
   <section id="start">
     <h1>What are you eating?</h1>
@@ -144,6 +151,8 @@ function show(name) {
   for (const [tab, view] of [['tabScan', 'start'], ['tabDay', 'day'], ['tabTrends', 'trends'], ['tabPantry', 'pantry']])
     view === name ? $(tab).setAttribute('aria-current', 'page') : $(tab).removeAttribute('aria-current');
   if (['day', 'trends', 'pantry'].includes(name)) $('photo').hidden = true;
+  $('photoBox').classList.toggle('marks', name === 'result');
+  if (name !== 'result') $('marks').replaceChildren();
   if (name === 'result' && history.state !== 'result') history.pushState('result', '');  // so Back leads here, not out of the app
   if (name !== 'result' && history.state === 'result') history.replaceState(null, '');
   scrollTo(0, 0);
@@ -175,7 +184,7 @@ $('go').onclick = async () => {
     if (job.status === 'error') throw new Error(job.error);
     items = job.result.items; analysisId = job.id; editing = null;
     $('when').value = localTime(); $('delete').hidden = true; $('again').textContent = 'Discard and start over'; $('save').textContent = 'Save';
-    $('hiddenNote').textContent = 'Guessed weights are marked in red. Correct any you know.';
+    $('hiddenNote').textContent = 'Guessed weights are marked in red. Correct any you know. Tap a number to find its food, or drag it if it sits wrong.';
     $('extras').replaceChildren(...(job.result.hidden.length ? [el('b', { textContent: 'Also in there?', style: 'width:100%' })] : []), ...job.result.hidden.map((f) => el('button', { textContent: `+ ${f.name} (${f.grams} g)`, onclick: (e) => {
       items.push({ code: f.code, seen_en: f.name, grams: f.grams, weight_source: 'usual', confidence: 'high', options: [f] });
       e.target.remove(); if (!$('extras').querySelector('button')) $('extras').replaceChildren(); draw();
@@ -203,7 +212,7 @@ $('save').onclick = async () => {
   const lost = items.length - list.length;
   if (lost && !confirm(`${lost} ${lost === 1 ? 'food has' : 'foods have'} no match or no weight and will not be saved. Save the rest?`)) return;
   const meal = { eaten_at: $('when').value, items: list.map((i) => ({ code: i.code, grams: i.grams, name: i.seen_en || '', weight_source: i.weight_source,
-    pieces: i.pieces || 0, piece_grams: i.piece_grams || 0, pantry_id: i.pantry_id ?? null, options: i.options.slice(0, 20).map((o) => ({ code: o.code, name_de: o.name_de, name_en: o.name_en })) })) };
+    pieces: i.pieces || 0, piece_grams: i.piece_grams || 0, pantry_id: i.pantry_id ?? null, point: i.point || null, options: i.options.slice(0, 20).map((o) => ({ code: o.code, name_de: o.name_de, name_en: o.name_en })) })) };
   if (!editing) meal.analysis_id = analysisId;
   $('save').disabled = true;
   try {
@@ -252,10 +261,39 @@ function edit(meal) {
   $('resultTitle').textContent = 'Your meal'; show('result'); draw();
 }
 
+let marked = null;  // the food whose marker is highlighted
+function drawMarks() {
+  $('marks').replaceChildren(...items.flatMap((item, k) => {
+    if (!item.point) return [];
+    const place = () => { mark.style.left = item.point[0] * 100 + '%'; mark.style.top = item.point[1] * 100 + '%'; };
+    const mark = el('button', { className: 'mark' + (item === marked ? ' on' : ''), ariaLabel: `Marker ${k + 1}: ${item.seen_en}. Drag to move, tap to go to this food.` }, el('i', { textContent: k + 1 }));
+    let from = null, moved = false;
+    mark.onpointerdown = (e) => { from = [e.clientX, e.clientY]; moved = false; mark.setPointerCapture(e.pointerId); };
+    mark.onpointermove = (e) => {
+      if (!from || (!moved && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 8)) return;  // a shaky tap
+      moved = true;
+      const box = $('photo').getBoundingClientRect(), part = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+      item.point = [part((e.clientX - box.left) / box.width), part((e.clientY - box.top) / box.height)]; place();
+    };
+    mark.onpointerup = mark.onpointercancel = () => { from = null; };
+    mark.onclick = () => { if (moved) moved = false; else highlight(item, 'row'); };
+    place();
+    return [mark];
+  }));
+}
+function highlight(item, go) {
+  marked = item; drawMarks();
+  [...$('items').children].forEach((row, k) => row.classList.toggle('on', items[k] === item));
+  const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  if (go === 'row') $('items').children[items.indexOf(item)].scrollIntoView({ block: 'center', behavior: smooth });
+  else scrollTo({ top: 0, behavior: smooth });
+}
+
 function draw() {
-  $('items').replaceChildren(...items.map((item) => {
+  drawMarks();
+  $('items').replaceChildren(...items.map((item, k) => {
     const food = item.options.find((o) => o.code === item.code);
-    const source = { note: 'Weight from your note', you: 'Weight set by you', usual: 'Usual small amount. Correct it if you know', pantry: 'From your pantry, raw as bought' }[item.weight_source] || 'Weight guessed by Qwen';
+    const source = { note: 'Weight from your note', you: 'Weight set by you', usual: 'Usual small amount. Correct it if you know', pantry: 'From your pantry, raw as bought' }[item.weight_source] || 'Guessed by Qwen';
     const info = el('span', { className: 'small' + (['photo', 'usual'].includes(item.weight_source) ? ' warn' : ''), textContent: source + (item.confidence === 'low' ? '. Not sure what this is' : '') });
     const check = item.code && item.matched_by === 'search' ? [el('span', { className: 'small warn', textContent: 'Closest match. Please check it.' })] : [];
     const grams = el('input', { className: 'grams', type: 'number', min: 0, max: 10000, inputMode: 'decimal', value: item.grams, ariaLabel: 'Grams of ' + (item.seen_en || food?.name_en) });
@@ -282,8 +320,10 @@ function draw() {
     select.value = item.code || '';
     const undo = item.instead ? [el('button', { className: 'link', textContent: 'Not from the pantry', onclick: () => { Object.assign(item, item.instead); delete item.instead; item.pantry_id = null; draw(); offerPantry(); } })] : [];
     select.onchange = () => { item.pantry_id = null; delete item.instead; item.code = select.value || null; item.matched_by = 'you'; item.changes = []; draw(); };
-    return el('div', { className: 'item' }, el('div', { className: 'row' },
-      el('div', {}, el('b', { textContent: item.seen_en || food?.name_en || '' }), info), grams, el('span', { textContent: 'g' }),
+    const badge = $('photo').hidden ? [] : [el('button', { className: 'badge' + (item.point ? '' : ' none'), ariaLabel: item.point ? `Show ${item.seen_en} on the photo` : `Place a marker for ${item.seen_en} on the photo`,
+      onclick: () => { if (!item.point) { item.point = [0.5, 0.5]; marked = item; draw(); } highlight(item, 'photo'); } }, el('i', { textContent: k + 1 }))];
+    return el('div', { className: 'item' + (item === marked ? ' on' : '') }, el('div', { className: 'row' }, ...badge,
+      el('div', { className: 'grow' }, el('b', { textContent: item.seen_en || food?.name_en || '' }), info), grams, el('span', { textContent: 'g' }),
       el('button', { className: 'x', ariaLabel: 'Remove', textContent: '×', onclick: () => { items = items.filter((i) => i !== item); draw(); } })), ...pieces, select, ...check, ...undo,
       ...(item.changes?.length ? [el('span', { className: 'small', textContent: item.changes.join('. ') + ' by Qwen on a second look.' })] : []));
   }));

@@ -7,7 +7,7 @@ import uuid
 from contextlib import asynccontextmanager, closing
 from datetime import date, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
@@ -63,7 +63,7 @@ async def lifespan(app):
     await app.state.model.http.aclose()
 
 
-app = FastAPI(title="Food scanner API", version="0.5.1", lifespan=lifespan)
+app = FastAPI(title="Food scanner API", version="0.6.0", lifespan=lifespan)
 
 
 def values(db, code, nutrients=None):
@@ -204,6 +204,7 @@ class SavedItem(Item):
     piece_grams: float = Field(0, ge=0, le=10000, allow_inf_nan=False)
     options: list[FoodRef] = Field([], max_length=20)
     pantry_id: int | None = None
+    point: list[Annotated[float, Field(ge=0, le=1)]] | None = Field(None, min_length=2, max_length=2)  # on the photo
 
 
 class MealEdit(BaseModel):
