@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="darkreader-lock">
+<title>Food scanner</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a0e20);--ink:light-dark(#24112b,#f7eef7);--mut:light-dark(#6b5872,#bba9c1);--pan:light-dark(#f5edf4,#2e1d37);--line:light-dark(#e6dbe6,#3d2a47);--red:light-dark(#a30d45,#ff93b4);--bar:light-dark(#24112b,#38223f);--barfill:light-dark(#b3124e,#f2558a)}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+body{margin:0 auto;max-width:620px;min-height:100vh;min-height:100dvh;padding:0 0 130px;background:var(--bg);color:var(--ink);font:16px/1.4 Onest,system-ui,sans-serif}
+[hidden]{display:none!important}
+main{padding:22px 20px}
+h1{margin:0 0 6px;font-size:30px;line-height:1.1;letter-spacing:-.02em}h2{margin:28px 0 8px;font-size:18px}
+p{margin:0 0 14px;color:var(--mut)}
+button,.pick{display:flex;align-items:center;justify-content:center;min-height:52px;width:100%;padding:0 18px;border:0;border-radius:18px;background:var(--pan);color:var(--ink);font-family:inherit;font-size:16px;font-weight:700;line-height:1.2;cursor:pointer}
+.main{background:#ffc831;color:#24112b}button:disabled{opacity:.55}
+input,select{width:100%;height:48px;padding:0 14px;border:1px solid #8f7c96;border-radius:14px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+label{display:block;margin:14px 0;font-size:14px;font-weight:600}label input{margin-top:6px;font-weight:400}
+.pick:focus-within,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #d64a84;outline-offset:2px}
+.pick{position:relative;margin:0}.pick input{position:absolute;inset:0;height:100%;opacity:0;margin:0}
+#photo{display:block;width:100%;max-height:46vh;object-fit:cover;background:#b3124e}
+.item{padding:14px 0;border-bottom:1px solid var(--line)}
+.row{display:flex;gap:10px;align-items:center}.row>:first-child{flex:1}
+.row b{display:block}.small{font-size:13px;color:var(--mut)}.warn{color:var(--red)}
+.grams{flex:none;width:92px;text-align:right;font-weight:700}
+.x{flex:none;width:44px;min-height:44px;padding:0;background:none;color:var(--mut);font-size:22px;font-weight:400}
+.item select{margin-top:10px}
+.extras{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.extras button{width:auto;min-height:44px;font-size:14px}
+.found button{justify-content:space-between;text-align:left;border-radius:0;background:none;border-bottom:1px solid var(--line);font-weight:500}
+dl{display:grid;grid-template-columns:1fr auto 62px;margin:0}dt,dd{margin:0;padding:9px 0;border-bottom:1px solid var(--line)}dd{text-align:right}dd+dd{font-weight:700}
+.pieces{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;color:var(--mut)}.pieces input{width:74px;text-align:right}
+.days{display:flex;gap:8px;margin:14px 0}.days button{width:52px;padding:0;flex:none;font-size:22px}.days input{flex:1}
+.big{font-size:52px;line-height:1;font-weight:800;letter-spacing:-.03em}.meter{height:10px;border-radius:5px;background:var(--line);margin:12px 0 8px;overflow:hidden}.meter i{display:block;height:100%;background:#ffc831}
+.meal{justify-content:flex-start;gap:14px;padding:10px;margin-top:10px;text-align:left}.meal img,.meal .none{flex:none;width:72px;height:72px;border-radius:12px;object-fit:cover;background:var(--line)}
+.meal span{display:block;font-weight:500}.meal .t{flex:1;overflow:hidden}.meal .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px 20px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}nav button{background:none;min-height:48px;padding:0;font-size:15px}nav [aria-current=page]{background:var(--pan)}
+.seg{display:flex;gap:4px;padding:4px;border-radius:18px;background:var(--pan);margin:14px 0 0}.seg button{min-height:44px;border-radius:14px;background:none}.seg [aria-pressed=true]{background:var(--bg)}
+.days b{flex:1;display:grid;place-items:center;text-align:center}
+.chart{display:flex;align-items:flex-end;gap:2px;height:180px;margin-top:20px;border-bottom:1px solid var(--line)}
+.chart button{flex:1;height:100%;min-height:0;padding:0;border-radius:0;background:none;align-items:flex-end}.chart i{display:block;width:100%;max-width:34px;border-radius:4px 4px 0 0;background:var(--barfill)}.chart [aria-pressed=true]{background:var(--pan)}
+.axis{display:flex;gap:2px;margin-bottom:10px}.axis span{flex:1;text-align:center;font-size:12px;color:var(--mut);white-space:nowrap}
+.stock{padding:16px;border-radius:20px;background:var(--pan);margin-top:10px}.stock .meter{margin:12px 0 4px}.stock .row{align-items:flex-start}.stock .left{font-size:24px;font-weight:800;line-height:1.1;white-space:nowrap}
+.acts{display:flex;gap:18px}.link{width:auto;min-height:44px;padding:0;background:none;font-size:14px;text-decoration:underline;color:inherit}
+.half{display:grid;grid-template-columns:1fr 1fr;gap:10px}.half label{margin:0 0 14px}
+.danger{background:none;color:var(--red)}
+#sum{position:fixed;left:0;right:0;bottom:0;padding:16px 20px calc(16px + env(safe-area-inset-bottom));background:var(--bar);color:#fff}
+#sum>div{max-width:580px;margin:auto;display:flex;align-items:center;gap:12px}#sum>div>div{flex:1}#sum button{width:auto;flex:none}#kcal{font-size:26px;font-weight:800}
+footer{padding:0 20px;font-size:13px;color:var(--mut)}a{color:inherit}
+</style>
+</head>
+<body>
+<img id="photo" alt="Your meal" hidden>
+<main>
+  <section id="start">
+    <h1>What are you eating?</h1>
+    <p>Get the whole plate in the frame.</p>
+    <div class="pick"><span id="pickText">Choose or take a photo</span><input id="file" type="file" accept="image/*" aria-label="Choose or take a photo"></div>
+    <label>Note for the model (optional)<input id="note" maxlength="500" placeholder="150 g chicken (raw), fried in oil"></label>
+    <button id="go" class="main" disabled>Analyze</button>
+  </section>
+  <section id="wait" hidden><h1>Reading your plate</h1><p id="stage" role="status"></p></section>
+  <p id="error" class="warn" role="alert" hidden></p>
+  <section id="result" hidden>
+    <h1 id="resultTitle">Is this right?</h1>
+    <p id="hiddenNote"></p>
+    <div id="items"></div>
+    <div id="extras" class="extras"></div>
+    <label>Add a food, in German or English<input id="q" type="search" autocomplete="off" placeholder="Rapsöl"></label>
+    <div id="found" class="found"></div>
+    <div id="savePart">
+    <h2>Nutrients</h2>
+    <dl id="nutrients"></dl>
+    <p id="missing" class="small" style="margin-top:12px"></p>
+    <label>Eaten at<input id="when" type="datetime-local"></label>
+    </div>
+    <button id="again">Discard and start over</button>
+    <button id="delete" class="danger" hidden>Delete this meal</button>
+  </section>
+  <section id="day" hidden>
+    <h1 id="dayTitle">Today</h1>
+    <div class="days"><button id="prev" aria-label="Previous day">‹</button><input id="date" type="date" aria-label="Day"><button id="next" aria-label="Next day">›</button></div>
+    <div><span id="dayKcal" class="big"></span> <b>kcal</b></div>
+    <div class="meter" aria-hidden="true"><i id="dayBar"></i></div>
+    <p id="dayInfo"></p>
+    <div id="meals"></div>
+    <h2 id="dayNutrientsTitle">Nutrients for the day</h2>
+    <dl id="dayNutrients"></dl>
+    <p id="dayMissing" class="small" style="margin-top:12px"></p>
+  </section>
+  <section id="trends" hidden>
+    <h1>Trends</h1>
+    <div class="seg"><button data-span="week">Week</button><button data-span="month">Month</button><button data-span="year">Year</button></div>
+    <div class="days"><button id="tPrev" aria-label="Earlier">‹</button><b id="tTitle"></b><button id="tNext" aria-label="Later">›</button></div>
+    <div><span id="tKcal" class="big"></span> <b>kcal a day</b></div>
+    <p id="tInfo" style="margin-top:8px"></p>
+    <div id="chart" class="chart" role="group" aria-label="Energy over time"></div>
+    <div id="axis" class="axis" aria-hidden="true"></div>
+    <p id="tPick" role="status" class="small"></p>
+    <button id="tOpen" hidden></button>
+    <div id="tMore"><h2>What brought the most energy</h2><dl id="tFoods"></dl>
+    <h2>Nutrients on an average day</h2><dl id="tNutrients"></dl><p id="tMissing" class="small" style="margin-top:12px"></p></div>
+  </section>
+  <section id="pantry" hidden>
+    <h1>Pantry</h1>
+    <p>Known weights replace Qwen's guesses.</p>
+    <div id="stocks"></div>
+    <h2 id="buyTitle">Add a purchase</h2>
+    <label id="pqLabel">Food, raw as bought<input id="pq" type="search" autocomplete="off" placeholder="Hähnchenbrust"></label>
+    <div id="pFound" class="found"></div>
+    <p id="pChosen" hidden></p>
+    <div class="half"><label>Weight in grams<input id="pGrams" type="number" min="1" max="100000" inputmode="decimal" placeholder="300"></label>
+    <label>For how many meals<input id="pPortions" type="number" min="1" max="500" inputmode="numeric" placeholder="3"></label></div>
+    <button id="pSave" class="main">Add to pantry</button>
+    <button id="pCancel" class="danger" hidden>Cancel</button>
+  </section>
+</main>
+<footer id="credit"></footer>
+<div id="sum" hidden><div><div><span id="kcal"></span><br><span id="macros"></span></div><button id="save" class="main">Save</button></div></div>
+<nav id="nav"><button id="tabScan" aria-current="page">Scan</button><button id="tabDay">Meals</button><button id="tabTrends">Trends</button><button id="tabPantry">Pantry</button></nav>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const STAGES = { queued: 'Waiting for another analysis to finish', starting: 'Starting', loading_model: 'Loading the model. This can take a minute or more.', finding_foods: 'Finding foods in the photo', matching: 'Looking up foods in the BLS', searching_again: 'Qwen is searching again', checking: 'Qwen is double-checking the meal' };
+const LABELS = { fat: 'Fat', saturated_fat: 'of which saturated', carbs: 'Carbs', sugar: 'of which sugar', fiber: 'Fiber', protein: 'Protein', salt: 'Salt', vitamin_c: 'Vitamin C', potassium: 'Potassium', calcium: 'Calcium', magnesium: 'Magnesium', iron: 'Iron', zinc: 'Zinc' };
+let items = [], run = 0, calcRun = 0, timer, analysisId = null, editing = null, shownDay = null, dayRun = 0;
+const two = (n) => String(n).padStart(2, '0');
+const localDay = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+const localTime = (d = new Date()) => `${localDay(d)}T${two(d.getHours())}:${two(d.getMinutes())}`;
+const num = (v) => v < 10 ? v.toFixed(1) : Math.round(v);
+
+async function api(path, options) {
+  let r;
+  try { r = await fetch(path, options); } catch { throw new Error('No connection to the server.'); }
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : `Server error ${r.status}`);
+  return data;
+}
+function show(name) { 
+  for (const id of ['start', 'wait', 'result', 'day', 'trends', 'pantry']) $(id).hidden = id !== name;
+  $('sum').hidden = name !== 'result'; $('nav').hidden = name === 'result' || name === 'wait';
+  for (const [tab, view] of [['tabScan', 'start'], ['tabDay', 'day'], ['tabTrends', 'trends'], ['tabPantry', 'pantry']])
+    view === name ? $(tab).setAttribute('aria-current', 'page') : $(tab).removeAttribute('aria-current');
+  if (['day', 'trends', 'pantry'].includes(name)) $('photo').hidden = true;
+  if (name === 'result' && history.state !== 'result') history.pushState('result', '');  // so Back leads here, not out of the app
+  if (name !== 'result' && history.state === 'result') history.replaceState(null, '');
+  scrollTo(0, 0);
+}
+addEventListener('popstate', () => { if (!$('result').hidden) editing ? openDay(shownDay) : reset(); });
+function fail(e) { $('error').textContent = e.message; $('error').hidden = false; }
+
+$('file').onchange = () => {
+  const f = $('file').files[0];
+  $('go').disabled = !f; $('error').hidden = true;
+  URL.revokeObjectURL($('photo').src);
+  $('photo').hidden = !f;
+  if (f) $('photo').src = URL.createObjectURL(f);
+  $('pickText').textContent = f ? 'Choose another photo' : 'Choose or take a photo';
+};
+$('go').onclick = async () => {
+  const mine = ++run, form = new FormData();
+  form.append('photo', $('file').files[0]); form.append('note', $('note').value);
+  $('error').hidden = true; show('wait'); $('stage').textContent = 'Uploading the photo';
+  try {
+    let job = await api('/analyses', { method: 'POST', body: form }), misses = 0;
+    while (job.status === 'running') {
+      $('stage').textContent = STAGES[job.stage] || job.stage;
+      await new Promise((r) => setTimeout(r, 1500));
+      if (mine !== run) return;
+      // The phone may sleep or lose the network for a moment: keep asking.
+      try { job = await api('/analyses/' + job.id); misses = 0; } catch (e) { if (++misses > 10 || /Unknown/.test(e.message)) throw e; }
+    }
+    if (job.status === 'error') throw new Error(job.error);
+    items = job.result.items; analysisId = job.id; editing = null;
+    $('when').value = localTime(); $('delete').hidden = true; $('again').textContent = 'Discard and start over'; $('save').textContent = 'Save';
+    $('hiddenNote').textContent = 'Guessed weights are marked in red. Correct any you know.';
+    $('extras').replaceChildren(...(job.result.hidden.length ? [el('b', { textContent: 'Also in there?', style: 'width:100%' })] : []), ...job.result.hidden.map((f) => el('button', { textContent: `+ ${f.name} (${f.grams} g)`, onclick: (e) => {
+      items.push({ code: f.code, seen_en: f.name, grams: f.grams, weight_source: 'usual', confidence: 'high', options: [f] });
+      e.target.remove(); if (!$('extras').querySelector('button')) $('extras').replaceChildren(); draw();
+    } })));
+    offerPantry();
+    if (!items.length) $('hiddenNote').textContent = (job.result.shows ? `Qwen sees: ${job.result.shows}. ` : '') + 'No food found. Try another photo, or add foods yourself below.';
+    $('resultTitle').textContent = items.length ? 'Is this right?' : 'No food here';
+    show('result'); draw();
+  } catch (e) { show('start'); fail(e); }
+};
+function reset() {
+  run++; items = []; analysisId = editing = null;
+  dayRun++; $('error').hidden = true;
+  $('file').value = ''; $('note').value = ''; $('file').onchange(); $('q').value = ''; $('found').replaceChildren(); show('start');
+}
+$('again').onclick = () => { if (editing) openDay(shownDay); else reset(); };
+$('tabScan').onclick = reset;
+$('tabDay').onclick = () => openDay(localDay());
+$('tabTrends').onclick = () => openTrends(span, new Date());
+$('tabPantry').onclick = openPantry;
+$('save').onclick = async () => {
+  const list = items.filter((i) => i.code && i.grams > 0);
+  $('error').hidden = true;
+  if (!list.length || !$('when').value) return fail(new Error(list.length ? 'Please enter when you ate this.' : 'There is nothing to save yet.'));
+  const lost = items.length - list.length;
+  if (lost && !confirm(`${lost} ${lost === 1 ? 'food has' : 'foods have'} no match or no weight and will not be saved. Save the rest?`)) return;
+  const meal = { eaten_at: $('when').value, items: list.map((i) => ({ code: i.code, grams: i.grams, name: i.seen_en || '', weight_source: i.weight_source,
+    pieces: i.pieces || 0, piece_grams: i.piece_grams || 0, pantry_id: i.pantry_id ?? null, options: i.options.slice(0, 20).map((o) => ({ code: o.code, name_de: o.name_de, name_en: o.name_en })) })) };
+  if (!editing) meal.analysis_id = analysisId;
+  $('save').disabled = true;
+  try {
+    await api('/meals' + (editing ? '/' + editing : ''), { method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(meal) });
+    const day = meal.eaten_at.slice(0, 10);
+    reset(); await openDay(day);
+  } catch (e) { fail(e); $('error').scrollIntoView({ block: 'center' }); }
+  $('save').disabled = !savable();
+};
+$('delete').onclick = async () => {
+  if (!confirm('Delete this meal and its photo for good?')) return;
+  try { await api('/meals/' + editing, { method: 'DELETE' }); editing = null; openDay(shownDay); } catch (e) { fail(e); }
+};
+function shift(days) { const [y, m, d] = shownDay.split('-').map(Number); openDay(localDay(new Date(y, m - 1, d + days))); }
+$('prev').onclick = () => shift(-1); $('next').onclick = () => shift(1);
+$('date').onchange = () => { if ($('date').value) openDay($('date').value); };
+async function openDay(day) {
+  const mine = ++dayRun;
+  shownDay = day; editing = null; $('error').hidden = true; $('date').value = day;
+  const [y, m, d] = day.split('-').map(Number);
+  $('dayTitle').textContent = day === localDay() ? 'Today' : new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  show('day');
+  try {
+    const data = await api('/meals?day=' + day);
+    if (mine !== dayRun) return;
+    const k = data.totals.kcal, any = data.meals.length > 0;
+    $('dayKcal').textContent = Math.round(k.amount);
+    $('dayBar').style.width = Math.min(100, k.percent) + '%';
+    $('dayInfo').textContent = any ? `${k.percent}% of the 2000 kcal reference. ${macros(data.totals)}` : 'No meals saved for this day.';
+    $('meals').replaceChildren(...data.meals.map((meal) => el('button', { className: 'meal', onclick: () => edit(meal) },
+      meal.has_photo ? el('img', { src: `/meals/${meal.id}/photo?small=true`, alt: '' }) : el('span', { className: 'none' }),
+      el('span', { className: 't' }, el('b', { textContent: `${meal.eaten_at.slice(11)}, ${Math.round(meal.totals.kcal.amount)} kcal` }),
+        el('span', { className: 'small n', textContent: meal.items.map((i) => i.name).join(', ') })))));
+    $('dayNutrientsTitle').hidden = !any;
+    $('dayNutrients').replaceChildren(...(any ? table(data.totals) : []));
+    $('dayMissing').textContent = any ? footnote(data.totals) : '';
+  } catch (e) { if (mine === dayRun) fail(e); }
+}
+function edit(meal) {
+  editing = meal.id; analysisId = null; $('error').hidden = true;
+  items = meal.items.map((i) => ({ ...i, seen_en: i.name, confidence: 'high', matched_by: 'you', changes: [] }));
+  $('photo').src = meal.has_photo ? `/meals/${meal.id}/photo` : ''; $('photo').hidden = !meal.has_photo;
+  $('hiddenNote').textContent = 'Saved meal. Change anything, then save again.'; $('extras').replaceChildren(); offerPantry();
+  $('when').value = meal.eaten_at; $('delete').hidden = false; $('again').textContent = 'Back without saving'; $('save').textContent = 'Update';
+  $('q').value = ''; $('found').replaceChildren();
+  $('resultTitle').textContent = 'Your meal'; show('result'); draw();
+}
+
+function draw() {
+  $('items').replaceChildren(...items.map((item) => {
+    const food = item.options.find((o) => o.code === item.code);
+    const source = { note: 'Weight from your note', you: 'Weight set by you', usual: 'Usual small amount. Correct it if you know', pantry: 'From your pantry, raw as bought' }[item.weight_source] || 'Weight guessed by Qwen';
+    const info = el('span', { className: 'small' + (['photo', 'usual'].includes(item.weight_source) ? ' warn' : ''), textContent: source + (item.confidence === 'low' ? '. Not sure what this is' : '') });
+    const check = item.code && item.matched_by === 'search' ? [el('span', { className: 'small warn', textContent: 'Closest match. Please check it.' })] : [];
+    const grams = el('input', { className: 'grams', type: 'number', min: 0, max: 10000, inputMode: 'decimal', value: item.grams, ariaLabel: 'Grams of ' + (item.seen_en || food?.name_en) });
+    const mineNow = () => { item.weight_source = 'you'; info.textContent = 'Weight set by you'; info.className = 'small'; calculate(); };
+    const limit = (v, max) => Math.min(max, Math.max(0, Number(v) || 0)), short = (v) => Math.round(v * 10) / 10;
+    let pieces = [];
+    if (item.pieces) {
+      const count = el('input', { type: 'number', min: 0, max: 1000, step: 'any', inputMode: 'decimal', value: item.pieces, ariaLabel: 'Number of pieces' });
+      const each = el('input', { type: 'number', min: 0, max: 10000, step: 'any', inputMode: 'decimal', value: item.piece_grams, ariaLabel: 'Grams per piece' });
+      const times = el('span', { textContent: item.pieces === 1 ? 'piece ×' : 'pieces ×' });
+      count.oninput = each.oninput = () => {
+        const n = limit(count.value, 1000), g = limit(each.value, 10000);
+        if (!n) return;  // half-typed
+        times.textContent = n === 1 ? 'piece ×' : 'pieces ×';
+        item.pieces = n; item.piece_grams = g; item.grams = Math.min(10000, short(n * g)); grams.value = item.grams; mineNow();
+      };
+      pieces = [el('div', { className: 'pieces' }, count, times, each, el('span', { textContent: 'g each' }))];
+      item.showEach = () => { item.piece_grams = short(item.grams / item.pieces); each.value = item.piece_grams; };
+    }
+    grams.oninput = () => { item.grams = limit(grams.value, 10000); if (item.pieces) item.showEach(); mineNow(); };
+    const select = el('select', { ariaLabel: 'Database match' },
+      ...(item.code ? [] : [el('option', { value: '', textContent: 'No match. Choose one or add a food below' })]),
+      ...item.options.map((o) => el('option', { value: o.code, textContent: o.name_de + ' (' + o.name_en + ')' })));
+    select.value = item.code || '';
+    const undo = item.instead ? [el('button', { className: 'link', textContent: 'Not from the pantry', onclick: () => { Object.assign(item, item.instead); delete item.instead; item.pantry_id = null; draw(); offerPantry(); } })] : [];
+    select.onchange = () => { item.pantry_id = null; delete item.instead; item.code = select.value || null; item.matched_by = 'you'; item.changes = []; draw(); };
+    return el('div', { className: 'item' }, el('div', { className: 'row' },
+      el('div', {}, el('b', { textContent: item.seen_en || food?.name_en || '' }), info), grams, el('span', { textContent: 'g' }),
+      el('button', { className: 'x', ariaLabel: 'Remove', textContent: '×', onclick: () => { items = items.filter((i) => i !== item); draw(); } })), ...pieces, select, ...check, ...undo,
+      ...(item.changes?.length ? [el('span', { className: 'small', textContent: item.changes.join('. ') + ' by Qwen on a second look.' })] : []));
+  }));
+  calculate();
+}
+function macros(t) { return `${num(t.protein.amount)} g protein, ${num(t.carbs.amount)} g carbs, ${num(t.fat.amount)} g fat`; }
+function table(t) {
+  return Object.entries(LABELS).flatMap(([k, label]) => [el('dt', { textContent: label + (t[k].missing_for.length ? ' *' : '') }),
+    el('dd', { textContent: `${num(t[k].amount)} ${t[k].unit}` }), el('dd', { textContent: t[k].percent + '%' })]);
+}
+function footnote(t) { return (Object.keys(LABELS).some((k) => t[k].missing_for.length) ? '* Incomplete: the BLS has no value for at least one food. ' : '') + '% of EU daily reference intakes; fiber from the DGE.'; }
+function savable() { return items.some((i) => i.code && i.grams > 0); }
+function showSave() { $('save').disabled = !savable(); $('savePart').hidden = !items.length; $('sum').hidden = !items.length || $('result').hidden; }
+function calculate() { showSave(); clearTimeout(timer); const mine = ++calcRun; timer = setTimeout(() => recalc(mine), 200); }
+async function recalc(mine) {
+  const uncounted = items.filter((i) => !i.code).length;
+  const list = items.filter((i) => i.code).map((i) => ({ code: i.code, grams: i.grams }));
+  if (!list.length) { $('kcal').textContent = '0 kcal'; $('macros').textContent = ''; $('nutrients').replaceChildren(); $('missing').textContent = ''; return; }
+  try {
+    const { totals: t } = await api('/meals/calculate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: list }) });
+    if (mine !== calcRun) return;
+    $('kcal').textContent = `${Math.round(t.kcal.amount)} kcal` + (uncounted ? `, ${uncounted} not counted` : '');
+    $('macros').textContent = macros(t);
+    $('nutrients').replaceChildren(...table(t));
+    $('missing').textContent = (uncounted ? 'Foods without a match are not counted. ' : '') + footnote(t);
+  } catch (e) { if (mine === calcRun) { $('kcal').textContent = '–'; $('macros').textContent = e.message; } }
+}
+async function offerPantry() {
+  $('extras').querySelector('.fromPantry')?.remove();
+  try {
+    const mine = run, open = editing, { items: stock } = await api('/pantry');
+    if (mine !== run || open !== editing) return;
+    const free = stock.filter((s) => s.left && !items.some((i) => i.pantry_id === s.id));
+    $('extras').querySelector('.fromPantry')?.remove();
+    if (free.length) $('extras').append(el('div', { className: 'fromPantry extras', style: 'width:100%;margin:0' }, el('b', { textContent: 'From your pantry?', style: 'width:100%' }),
+      ...free.map((s) => el('button', { textContent: `+ ${s.name_de} (${s.portion} g)`, onclick: () => {
+        items.push({ code: s.code, seen_en: s.name_en, grams: s.portion, weight_source: 'pantry', confidence: 'high', pantry_id: s.id, options: [s] }); draw(); offerPantry();
+      } }))));
+  } catch { /* only a shortcut */ }
+}
+
+let span = 'week', at = new Date(), trendRun = 0;
+const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'], fmt = (d, o) => d.toLocaleDateString('en-GB', o);
+const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+function period(kind, d) {
+  if (kind === 'week') { const s = plus(d, -(d.getDay() + 6) % 7), e = plus(s, 6); return [s, e, `${fmt(s, { day: 'numeric', month: 'short' })} to ${fmt(e, { day: 'numeric', month: 'short', year: 'numeric' })}`]; }
+  if (kind === 'month') return [new Date(d.getFullYear(), d.getMonth(), 1), new Date(d.getFullYear(), d.getMonth() + 1, 0), fmt(d, { month: 'long', year: 'numeric' })];
+  return [new Date(d.getFullYear(), 0, 1), new Date(d.getFullYear(), 11, 31), String(d.getFullYear())];
+}
+function step(n) {
+  const d = span === 'week' ? plus(at, 7 * n) : span === 'month' ? new Date(at.getFullYear(), at.getMonth() + n, 1) : new Date(at.getFullYear() + n, 0, 1);
+  openTrends(span, d);
+}
+$('tPrev').onclick = () => step(-1); $('tNext').onclick = () => step(1);
+for (const b of document.querySelectorAll('[data-span]')) b.onclick = () => openTrends(b.dataset.span, new Date());
+async function openTrends(kind, d) {
+  const mine = ++trendRun; dayRun++; span = kind; at = d; $('error').hidden = true;
+  const [s, e, title] = period(kind, d);
+  for (const b of document.querySelectorAll('[data-span]')) b.setAttribute('aria-pressed', b.dataset.span === kind);
+  $('tTitle').textContent = title; $('tNext').disabled = localDay(e) >= localDay();
+  show('trends');
+  try {
+    const data = await api(`/stats?start=${localDay(s)}&end=${localDay(e)}&today=${localDay()}`);
+    if (mine !== trendRun) return;
+    const byDay = Object.fromEntries(data.days.map((x) => [x.day, x])), n = data.days.length;
+    $('tMore').hidden = !n; $('tOpen').hidden = true;
+    $('tKcal').textContent = data.average ? Math.round(data.average.kcal.amount) : '–';
+    $('tInfo').textContent = !n ? 'No meals saved in this time.' : `Average of ${data.average_days} ${data.average_days === 1 ? 'day' : 'days'} with saved meals.` + (data.today_left_out ? ' Today counts once it is over.' : '');
+    let bars = [];
+    if (kind === 'year') for (let m = 0; m < 12; m++) {
+      const all = data.days.filter((x) => Number(x.day.slice(5, 7)) === m + 1), past = all.filter((x) => x.day !== localDay()), use = past.length ? past : all;
+      const first = new Date(s.getFullYear(), m, 1);
+      bars.push({ label: fmt(first, { month: 'narrow' }), kcal: use.length ? use.reduce((a, x) => a + x.kcal, 0) / use.length : 0, name: fmt(first, { month: 'long' }), note: `a day, from ${use.length} ${use.length === 1 ? 'day' : 'days'} with meals`, open: () => openTrends('month', first), openText: 'Show this month' });
+    } else for (let x = s, k = 0; x <= e; x = plus(x, 1), k++) {
+      const key = localDay(x), v = byDay[key];
+      bars.push({ label: kind === 'week' ? WEEKDAYS[k] : (k % 7 === 0 ? String(k + 1) : ''), kcal: v?.kcal || 0, name: fmt(x, { weekday: 'long', day: 'numeric', month: 'long' }), note: v ? `from ${v.meals} ${v.meals === 1 ? 'meal' : 'meals'}, ${num(v.protein)} g protein` : '', open: () => openDay(key), openText: 'Show this day' });
+    }
+    const max = Math.max(1, ...bars.map((b) => b.kcal));
+    $('chart').hidden = $('axis').hidden = $('tPick').hidden = !n;
+    $('tPick').textContent = 'Tap a bar for its value.';
+    const nodes = bars.map((b) => el('button', { ariaPressed: 'false', ariaLabel: `${b.name}: ${b.kcal ? Math.round(b.kcal) + ' kcal' : 'no meals'}`, onclick: (ev) => {
+      nodes.forEach((x) => x.setAttribute('aria-pressed', x === ev.currentTarget));
+      $('tPick').textContent = b.kcal ? `${b.name}: ${Math.round(b.kcal)} kcal ${b.note}` : `${b.name}: no meals saved`;
+      $('tOpen').hidden = !b.kcal; $('tOpen').textContent = b.openText; $('tOpen').onclick = b.open;
+    } }, el('i', { style: `height:${b.kcal ? Math.max(2, b.kcal / max * 100) : 0}%` })));
+    $('chart').replaceChildren(...nodes);
+    $('axis').replaceChildren(...bars.map((b) => el('span', { textContent: b.label })));
+    $('tFoods').replaceChildren(...data.foods.flatMap((f) => [el('dt', { textContent: f.name_de }), el('dd', { textContent: f.grams < 1000 ? `${f.grams} g` : `${(f.grams / 1000).toFixed(1)} kg` }), el('dd', { textContent: f.kcal, style: 'padding-left:10px' })]),
+      ...(n ? [el('dt', { className: 'small', textContent: 'Whole period' }), el('dd', { className: 'small', textContent: 'weight' }), el('dd', { className: 'small', textContent: 'kcal' })] : []));
+    $('tNutrients').replaceChildren(...(data.average ? table(data.average) : []));
+    $('tMissing').textContent = data.average ? footnote(data.average) : '';
+  } catch (err) { if (mine === trendRun) fail(err); }
+}
+
+let chosen = null, changing = null, pantryRun = 0;
+function choose(food) {
+  chosen = food; $('pChosen').hidden = !food; $('pqLabel').hidden = !!changing;
+  $('pChosen').replaceChildren(...(food ? [el('b', { textContent: food.name_de, style: 'color:var(--ink)' }), ' (' + food.name_en + ')'] : []));
+  $('pq').value = ''; $('pFound').replaceChildren();
+}
+function purchaseForm(stock = null) {
+  changing = stock; choose(stock);
+  $('buyTitle').textContent = stock ? 'Change this purchase' : 'Add a purchase'; $('pSave').textContent = stock ? 'Update' : 'Add to pantry';
+  $('pGrams').value = stock?.grams ?? ''; $('pPortions').value = stock?.portions ?? ''; $('pCancel').hidden = !stock;
+}
+$('pCancel').onclick = () => purchaseForm();
+async function openPantry() {
+  const mine = ++pantryRun; dayRun++; trendRun++; $('error').hidden = true; purchaseForm(); show('pantry');
+  try {
+    const { items: stock } = await api('/pantry');
+    if (mine !== pantryRun) return;
+    $('stocks').replaceChildren(...stock.map((s) => el('div', { className: 'stock' },
+      el('div', { className: 'row' }, el('div', {}, el('b', { textContent: s.name_de }), el('span', { className: 'small', textContent: s.left ? `${s.portion} g per meal, ${s.portions_left || 'no'} ${s.portions_left === 1 ? 'meal' : 'meals'} left` : 'Used up' })),
+        el('span', { className: 'left', textContent: `${s.left} g` })),
+      el('div', { className: 'meter' }, el('i', { style: `width:${Math.min(100, s.left / s.grams * 100)}%` })),
+      el('div', { className: 'acts' }, el('button', { className: 'link', textContent: 'Change', onclick: () => { purchaseForm(s); $('buyTitle').scrollIntoView({ block: 'center' }); } }),
+        el('button', { className: 'link', textContent: s.left ? 'Remove' : 'Clear', onclick: async () => {
+          if (s.left && !confirm(`Take ${s.name_de} off the list? Saved meals stay as they are.`)) return;
+          try { await api('/pantry/' + s.id, { method: 'DELETE' }); openPantry(); } catch (e) { fail(e); }
+        } })))));
+  } catch (e) { fail(e); }
+}
+$('pSave').onclick = async () => {
+  const grams = Number($('pGrams').value), portions = Number($('pPortions').value);
+  $('error').hidden = true;
+  if (!chosen || !(grams > 0) || !(portions >= 1) || !Number.isInteger(portions)) { fail(new Error(!chosen ? 'Search for a food and tap it first.' : 'Please enter the weight and the number of meals.')); return $('error').scrollIntoView({ block: 'center' }); }
+  $('pSave').disabled = true;
+  try {
+    await api('/pantry' + (changing ? '/' + changing.id : ''), { method: changing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: chosen.code, grams, portions }) });
+    await openPantry();
+  } catch (e) { fail(e); }
+  $('pSave').disabled = false;
+};
+let pTyping, pSearch = 0;
+$('pq').oninput = () => {
+  clearTimeout(pTyping); const mine = ++pSearch;
+  pTyping = setTimeout(async () => {
+    const q = $('pq').value.trim();
+    if (!q) return $('pFound').replaceChildren();
+    try {
+      const { results } = await api('/foods/search?raw=true&limit=6&q=' + encodeURIComponent(q));
+      if (mine !== pSearch) return;
+      $('pFound').replaceChildren(...(results.length ? results.map((f) => el('button', { onclick: () => { pSearch++; choose(f); $('pGrams').focus(); } }, el('span', { textContent: f.name_de }), el('span', { className: 'small', textContent: f.per_100g.kcal + ' kcal' }))) : [el('p', { textContent: 'Nothing found.' })]));
+    } catch (e) { fail(e); }
+  }, 250);
+};
+
+let typing, searchRun = 0;
+$('q').oninput = () => {
+  clearTimeout(typing); const mine = ++searchRun;
+  typing = setTimeout(async () => {
+    const q = $('q').value.trim();
+    if (!q) return $('found').replaceChildren();
+    try {
+      const { results } = await api('/foods/search?limit=6&q=' + encodeURIComponent(q));
+      if (mine !== searchRun) return;
+      $('found').replaceChildren(...(results.length ? results.map((f) => el('button', { onclick: () => {
+        items.push({ code: f.code, seen_en: f.name_en, grams: f.per_100g.kcal > 600 ? 10 : 100, weight_source: 'photo', confidence: 'high', options: [f] });
+        items.at(-1).weight_source = 'you'; $('q').value = ''; $('found').replaceChildren(); draw();
+      } }, el('span', { textContent: f.name_de }), el('span', { className: 'small', textContent: f.per_100g.kcal + ' kcal' }))) : [el('p', { textContent: 'Nothing found.' })]));
+    } catch (e) { fail(e); }
+  }, 250);
+};
+api('/about').then((a) => $('credit').replaceChildren(...a.sources.map((s) => el('p', {}, 'Data: ' + s.text + ' ', el('a', { href: s.license_url, textContent: s.license }), '. ' + s.changes)))).catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Private data and databases never belong in the repository
+.env
+.env.*
+!.env.example
+data/*
+!data/.gitkeep
+*.db
+*.db-*
+*.zip
+*.xlsx
+
+__pycache__/
+.pytest_cache/
+.venv/

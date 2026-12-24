@@ -1,0 +1,20 @@
+name: Tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt pytest
+      # The BLS database is not in the repository, so tests that need it are skipped here.
+      - run: python -m pytest -q
+      - run: docker build .
+      - run: docker compose config -q
+        env: { TS_AUTH_KEY: x, LLM_URL: "http://x/v1", LLM_MODEL: x }

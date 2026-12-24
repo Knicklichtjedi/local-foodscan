@@ -1,0 +1,40 @@
+name: foodscan   # keeps the same Tailscale machine, whatever the folder is called
+
+services:
+  ts-foodscan:
+    image: tailscale/tailscale:latest
+    hostname: foodscan
+    environment:
+      - TS_AUTHKEY=${TS_AUTH_KEY}
+      - TS_AUTH_ONCE=true          # log in once; later restarts don't need a valid key
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=false         # really use /dev/net/tun, so the app can reach other tailnet machines
+      - TS_ACCEPT_DNS=true         # resolve tailnet names
+      - TS_SERVE_CONFIG=/config/serve.json
+    volumes:
+      - tailscale-data-foodscan:/var/lib/tailscale
+      - ./tailscale:/config:ro
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - net_admin
+      - sys_module
+    restart: unless-stopped
+
+  api:
+    build: .
+    network_mode: service:ts-foodscan   # no published ports: reachable through Tailscale only
+    depends_on:
+      ts-foodscan:
+        condition: service_started
+        restart: true
+    environment:
+      - LLM_URL=${LLM_URL}
+      - LLM_MODEL=${LLM_MODEL}
+    volumes:
+      - ./data:/srv/data
+    restart: unless-stopped
+
+volumes:
+  tailscale-data-foodscan:
+    driver: local
