@@ -4,10 +4,11 @@ Take a photo of your meal and get its nutrients, using your own AI server.
 
 A vision model behind [llama.cpp](https://github.com/ggml-org/llama.cpp) names the foods and estimates their
 weight. You correct what is wrong. All nutrient values come from the Bundeslebensmittelschlüssel (BLS), the
-German nutrient database, never from the model.
+German nutrient database, or from product labels, never from the model.
 
 - **Scan:** foods, weights and BLS matches from one photo, with an optional note. Numbered markers show which
   food is where.
+- **Barcode:** label values of packaged products from a local copy of Open Food Facts
 - **Meals:** saved meals with photos and daily totals
 - **Trends:** averages by week, month and year
 - **Pantry:** weights you know, such as 300 g of chicken for three meals, replace guesses
@@ -36,6 +37,33 @@ The first start turns it into `data/foods.db`, which takes about 20 seconds.
 The data is published under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Source: Max Rubner-Institut
 (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 — Deutsche Nährstoffdatenbank. Karlsruhe.
 DOI: 10.25826/Data20251217-134202-0
+
+## Packaged products (optional)
+
+**This database is not part of the repository either.** Unlike the BLS, it is downloaded for you: on the first
+start, the `products` service fetches the export of [Open Food Facts](https://world.openfoodfacts.org/data) and
+turns it into `data/products.db`. It refreshes the data every month. Scanned barcodes are never sent anywhere.
+
+| `PRODUCT_COUNTRIES` | Meaning |
+|---|---|
+| `all` | About 5 million products. Roughly 1 GB download, 1 GB on disk, 3 GB free space while importing. |
+| `germany,austria` | Only products sold there. Same download, much smaller database. |
+| `off` | No download. You can still enter labels yourself. |
+
+`PRODUCT_COUNTRY_FIRST` decides which products come first in the search. `PRODUCT_DAYS` is the time between
+updates, 0 means never. The app works while the download is running, only without products.
+
+```bash
+docker compose logs -f products                                   # watch the progress
+docker compose run --rm products python -m app.products update    # refresh now
+```
+
+You can also download `en.openfoodfacts.org.products.csv.gz` yourself, put it into `data/` and run
+`docker compose run --rm products python -m app.products import data/en.openfoodfacts.org.products.csv.gz`.
+
+The data is entered by volunteers and available under the
+[Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). Compare the values with the pack. The
+app points out numbers that contradict each other, and your corrections always win.
 
 ## Install
 
@@ -90,8 +118,9 @@ Everything personal stays in files that Git ignores: `.env` and the `data` folde
 
 | File | Contents |
 |---|---|
-| `data/meals.db`, `data/photos/` | Your meals, pantry and photos. **Back these up.** |
+| `data/meals.db`, `data/photos/` | Your meals, pantry, product labels and photos. **Back these up.** |
 | `data/foods.db` | Can be rebuilt from the BLS ZIP |
+| `data/products.db` | Is downloaded again |
 
 ```bash
 docker compose stop api
@@ -127,7 +156,10 @@ The interactive documentation is at `/docs`.
 | `GET /meals/{id}/photo` | The photo (`?small=true` for a thumbnail) |
 | `GET /stats?start=…&end=…&today=…` | Totals per day, average day, top foods |
 | `GET /pantry`, `POST`, `PUT` and `DELETE /pantry/{id}` | Purchases, and what is left of them |
-| `GET /about` | Source credit required by CC BY 4.0 |
+| `POST /barcode` | Reads the barcode in a picture, which is not stored |
+| `GET /products/{barcode}`, `GET /products/search?q=…` | Packaged products |
+| `POST /products` | Enter or correct a label |
+| `GET /about` | Source credits required by the licenses |
 
 `missing_for` in a total lists foods without data for that nutrient. In the BLS, a missing value is not zero.
 
